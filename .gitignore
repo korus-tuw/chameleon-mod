@@ -1,0 +1,36 @@
+# gradle
+.gradle/
+build/
+out/
+
+# dev client of the smoke test and its logs
+run/
+logs/
+
+# the JDK of this machine, see tools\gradle.cmd
+tools/jdk.cmd
+
+# python caches and generated previews of the textures
+__pycache__/
+*.pyc
+tools/preview/
+
+# ide
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+
+# os
+.DS_Store
+Thumbs.db
+
+# crash reports of the game
+hs_err_*.log
+replay_*.log
+*.hprof
+*.jfr

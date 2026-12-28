@@ -1,0 +1,16 @@
+lang:ru_ru
+pauseOnLostFocus:false
+fov:1.0
+renderDistance:8
+simulationDistance:6
+maxFps:60
+enableVsync:false
+fullscreen:false
+guiScale:2
+soundCategory_master:0.0
+autoJump:false
+tutorialStep:none
+renderClouds:false
+narrator:0
+showSubtitles:false
+joinedFirstServer:false

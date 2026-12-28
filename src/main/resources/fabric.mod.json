@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "chameleon",
+  "version": "${version}",
+  "name": "Chameleon",
+  "description": "Adds chameleons. They spawn in every biome, breed like cats when fed apples and turn transparent when a player comes close or interacts with them.",
+  "authors": [
+    "Korus"
+  ],
+  "license": "MIT",
+  "icon": "assets/chameleon/icon.png",
+  "contact": {
+    "homepage": "https://github.com/korus-tuw/chameleon-mod",
+    "sources": "https://github.com/korus-tuw/chameleon-mod",
+    "issues": "https://github.com/korus-tuw/chameleon-mod/issues"
+  },
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.korus.chameleon.ChameleonMod"
+    ],
+    "client": [
+      "dev.korus.chameleon.client.ChameleonClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "minecraft": "~26.1.2",
+    "java": ">=25",
+    "fabric-api": ">=0.150.0"
+  }
+}

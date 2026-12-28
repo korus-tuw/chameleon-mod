@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "chameleon_smoketest",
+  "version": "1.0.0",
+  "name": "Chameleon smoke test",
+  "description": "Checks the Chameleon mod inside a running dev client and takes screenshots. Not part of the mod.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "smoketest.SmoketestClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "fabric-api": ">=0.150.0",
+    "chameleon": "*"
+  }
+}

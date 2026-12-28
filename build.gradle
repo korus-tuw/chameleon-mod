@@ -1,0 +1,88 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+	archivesName = project.archives_base_name
+}
+
+// Test-only mod (see smoketest/): runs inside the dev client and is never packed into the release jar.
+// The source set has to exist before Loom is configured, its classpath is completed below.
+sourceSets {
+	smoketest {
+		java.srcDir 'smoketest'
+		resources.srcDir 'smoketest'
+	}
+}
+
+loom {
+	splitEnvironmentSourceSets()
+
+	mods {
+		"chameleon" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+
+	runs {
+		client {
+			// naming one source set replaces the defaults, so all three are listed; the smoke test only acts when
+			// the flag is set and its mod is on the classpath
+			source sourceSets.main
+			source sourceSets.client
+			source sourceSets.smoketest
+			vmArg "-Dchameleon.smoketest=true"
+			programArgs "--width", "1280", "--height", "720"
+		}
+	}
+}
+
+// the client source set is created by Loom above, hence the order
+sourceSets {
+	smoketest {
+		compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
+		runtimeClasspath += sourceSets.client.runtimeClasspath
+	}
+}
+
+dependencies {
+	// To change the versions see the gradle.properties file
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+	// Fabric API: the spawn in every biome uses its biome modifier API.
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+
+	filesMatching("fabric.mod.json") {
+		expand "version": version
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.encoding = "UTF-8"
+	it.options.release = 25
+}
+
+java {
+	withSourcesJar()
+
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+// The smoke test as its own mod jar, to check the release jar in the real game (tools\run-prod-check.ps1).
+// Minecraft 26.1 is not obfuscated, so the classes need no remapping.
+tasks.register('smoketestJar', Jar) {
+	archiveFileName = 'chameleon-smoketest.jar'
+	destinationDirectory = layout.buildDirectory.dir('libs')
+	from sourceSets.smoketest.output
+}

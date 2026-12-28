@@ -1,0 +1,7 @@
+# text files with LF, except for the scripts of cmd.exe, which need CRLF
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.png binary
+*.jar binary

@@ -1,0 +1,65 @@
+package dev.korus.chameleon;
+
+import dev.korus.chameleon.entity.Chameleon;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
+import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
+import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricEntityType;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.SpawnPlacementTypes;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public final class ChameleonMod implements ModInitializer {
+    public static final String MOD_ID = "chameleon";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    /**
+     * How often a spawn attempt of the creature category picks a chameleon compared with the other animals of the biome
+     * (sheep 12, pig 10, cow 8), and how many appear at once.
+     */
+    private static final int SPAWN_WEIGHT = 8;
+    private static final int SPAWN_MIN_GROUP = 1;
+    private static final int SPAWN_MAX_GROUP = 3;
+
+    private static final ResourceKey<EntityType<?>> CHAMELEON_KEY = ResourceKey.create(Registries.ENTITY_TYPE, id("chameleon"));
+    private static final ResourceKey<Item> SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, id("chameleon_spawn_egg"));
+    private static final ResourceKey<CreativeModeTab> SPAWN_EGGS_TAB =
+            ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.withDefaultNamespace("spawn_eggs"));
+
+    public static final EntityType<Chameleon> CHAMELEON = Registry.register(BuiltInRegistries.ENTITY_TYPE, CHAMELEON_KEY,
+            FabricEntityType.Builder.createMob(Chameleon::new, MobCategory.CREATURE, mob -> mob
+                            .spawnPlacement(SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Chameleon::checkChameleonSpawnRules)
+                            .defaultAttributes(Chameleon::createAttributes))
+                    .sized(0.6F, 0.6F)
+                    .eyeHeight(0.45F)
+                    .build(CHAMELEON_KEY));
+    public static final Item CHAMELEON_SPAWN_EGG = Registry.register(BuiltInRegistries.ITEM, SPAWN_EGG_KEY,
+            new SpawnEggItem(new Item.Properties().setId(SPAWN_EGG_KEY).spawnEgg(CHAMELEON)));
+
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
+    }
+
+    @Override
+    public void onInitialize() {
+        // Chameleons live in every biome of the Overworld, also in those without grass such as deserts.
+        BiomeModifications.addSpawn(BiomeSelectors.foundInOverworld(), MobCategory.CREATURE, CHAMELEON, SPAWN_WEIGHT, SPAWN_MIN_GROUP, SPAWN_MAX_GROUP);
+
+        CreativeModeTabEvents.modifyOutputEvent(SPAWN_EGGS_TAB).register(output -> output.accept(new ItemStack(CHAMELEON_SPAWN_EGG)));
+
+        LOGGER.info("Chameleon initialised");
+    }
+}
