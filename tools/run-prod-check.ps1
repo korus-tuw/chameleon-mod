@@ -33,6 +33,10 @@ foreach ($dir in @('mods', 'config', 'resourcepacks')) {
 }
 Copy-Item -LiteralPath $ModJar -Destination (Join-Path $GameDir 'mods') -Force
 Copy-Item -LiteralPath $TestJar -Destination (Join-Path $GameDir 'mods') -Force
+# Dynamic FPS would cut the frame rate of the unfocused test window down to one per second, and the client would fall
+# behind the server; it is switched off in this copy only
+$dynamicFps = Join-Path $GameDir 'config\dynamic_fps.json'
+if (Test-Path -LiteralPath $dynamicFps) { Set-Content -LiteralPath $dynamicFps -Value '{"enabled": false}' -Encoding ASCII }
 $testWorld = Join-Path $GameDir 'saves\chameleon-smoketest'
 if (Test-Path -LiteralPath $testWorld) { Remove-Item -LiteralPath $testWorld -Recurse -Force }
 $options = Get-Content -LiteralPath (Join-Path $Install 'options.txt') | ForEach-Object {

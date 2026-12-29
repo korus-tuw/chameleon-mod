@@ -1,10 +1,12 @@
-"""Generates the two textures of the Chameleon mod.
+"""Generates the textures of the Chameleon mod.
 
 Usage: python tools/make_textures.py
 Writes
-  src/main/resources/assets/chameleon/textures/entity/chameleon.png, the 64 x 64 skin of the model in
-  ChameleonModel.java (the texture offsets of the boxes are repeated here), and
-  src/main/resources/assets/chameleon/textures/item/chameleon_spawn_egg.png.
+  src/main/resources/assets/chameleon/textures/entity/chameleon.png, the 64 x 128 skin of the model in
+  ChameleonModel.java (the texture offsets of the boxes are repeated here),
+  src/main/resources/assets/chameleon/textures/entity/lizard/<colour>.png, the 64 x 64 skin of the model in
+  LizardModel.java, once per colour in LIZARD_VARIANTS,
+  src/main/resources/assets/chameleon/textures/item/chameleon_spawn_egg.png and lizard_spawn_egg.png.
 Only numpy and zlib are needed.
 """
 import os
@@ -31,6 +33,18 @@ IRIS_LIGHT = (0xF8, 0xC4, 0x64)
 PUPIL = (0x20, 0x1E, 0x1C)
 MOUTH = (0x26, 0x46, 0x20)
 FOOT = (0x4A, 0x88, 0x3C)
+TONGUE = (0xE8, 0x7C, 0x8E)
+TONGUE_DARK = (0xC4, 0x4E, 0x64)
+
+# the six colours of the lizards: base, light and dark shades, the belly, the markings (bands, spots, tail tip) and the iris
+LIZARD_VARIANTS = {
+    "green": dict(base=(0x4E, 0xB0, 0x4A), light=(0x8A, 0xD2, 0x6C), dark=(0x2C, 0x78, 0x30), belly=(0xDC, 0xF0, 0xAC), mark=(0xF0, 0xD8, 0x58), iris=(0xE8, 0x88, 0x22)),
+    "sand": dict(base=(0xDA, 0xC2, 0x88), light=(0xF0, 0xE2, 0xB2), dark=(0xA6, 0x86, 0x4E), belly=(0xF8, 0xF0, 0xD8), mark=(0x6A, 0x46, 0x22), iris=(0xD0, 0x8A, 0x1E)),
+    "blue": dict(base=(0x4A, 0x8C, 0xD2), light=(0x8C, 0xBE, 0xEC), dark=(0x28, 0x50, 0x98), belly=(0xDC, 0xEC, 0xF8), mark=(0x18, 0x28, 0x66), iris=(0xF4, 0xC4, 0x44)),
+    "orange": dict(base=(0xEA, 0x8A, 0x30), light=(0xFA, 0xC2, 0x72), dark=(0xB0, 0x50, 0x18), belly=(0xFA, 0xEA, 0xCC), mark=(0x78, 0x2A, 0x10), iris=(0x2E, 0x1E, 0x10)),
+    "gray": dict(base=(0x8C, 0x88, 0x80), light=(0xBC, 0xB8, 0xB0), dark=(0x5A, 0x56, 0x50), belly=(0xE6, 0xE2, 0xDA), mark=(0x38, 0x34, 0x2E), iris=(0xD2, 0xA2, 0x32)),
+    "red": dict(base=(0xD2, 0x42, 0x32), light=(0xF2, 0x82, 0x62), dark=(0x90, 0x20, 0x18), belly=(0xF6, 0xDA, 0xB2), mark=(0x50, 0x10, 0x0C), iris=(0xFA, 0xE2, 0x62)),
+}
 
 
 def noise(shape, amount):
@@ -81,7 +95,7 @@ def shifted(rect, dx=0, dy=0):
 
 
 def chameleon_skin():
-    image = np.zeros((SIZE, SIZE, 4), dtype=np.int32)
+    image = np.zeros((128, SIZE, 4), dtype=np.int32)
 
     # body: 6 wide, 5 high, 8 long, texOffs(0, 0)
     body = Box(0, 0, 6, 5, 8)
@@ -172,6 +186,79 @@ def chameleon_skin():
         paint(image, segment.all, color)
         paint(image, segment.bottom, BELLY, 4)
 
+    # tongue: 1 x 1 x 24, texOffs(0, 64); the thicker tip: 2 x 2 x 2, texOffs(52, 64)
+    tongue = Box(0, 64, 1, 1, 24)
+    paint(image, tongue.all, TONGUE, 4)
+    paint(image, tongue.top, TONGUE_DARK, 4)
+    paint(image, Box(52, 64, 2, 2, 2).all, TONGUE_DARK, 4)
+
+    return image
+
+
+def lizard_skin(p):
+    """The skin of a lizard in one colour; p has the keys base, light, dark, belly, mark and iris."""
+    image = np.zeros((SIZE, SIZE, 4), dtype=np.int32)
+
+    # body: 4 wide, 3 high, 8 long, texOffs(0, 0); bands run across the back and down the flanks
+    body = Box(0, 0, 4, 3, 8)
+    paint(image, body.all, p["base"])
+    paint(image, body.top, p["dark"], 5)
+    paint(image, body.bottom, p["belly"], 4)
+    x0, y0, x1, y1 = body.top
+    for x in (x0 + 2, x0 + 5):
+        paint(image, (x, y0, x + 1, y1), p["mark"], 5)
+    for side in (body.west, body.east):
+        x0, y0, x1, y1 = side
+        speckle(image, side, p["light"], 0.15)
+        for x in (x0 + 2, x0 + 5):
+            paint(image, (x, y0, x + 1, y1 - 1), p["mark"], 5)
+        paint(image, (x0, y1 - 1, x1, y1), p["light"], 5)
+    for side in (body.north, body.south):
+        x0, y0, x1, y1 = side
+        paint(image, (x0, y0 + 1, x1, y1), p["belly"], 4)
+        speckle(image, side, p["dark"], 0.1)
+
+    # head: 3 x 3 x 4, texOffs(0, 12); snout: 2 x 2 x 2, texOffs(14, 12)
+    head = Box(0, 12, 3, 3, 4)
+    paint(image, head.all, p["base"])
+    paint(image, head.top, p["light"], 5)
+    paint(image, head.bottom, p["belly"], 4)
+    x0, y0, x1, y1 = head.top
+    paint(image, (x0 + 1, y0, x0 + 2, y1), p["dark"], 5)
+    speckle(image, head.west, p["dark"], 0.15)
+    speckle(image, head.east, p["dark"], 0.15)
+    snout = Box(14, 12, 2, 2, 2)
+    paint(image, snout.all, p["base"])
+    paint(image, snout.top, p["light"], 5)
+    paint(image, snout.bottom, p["belly"], 4)
+    for side in (snout.west, snout.east, snout.south):
+        x0, y0, x1, y1 = side
+        paint(image, (x0, y1 - 1, x1, y1), MOUTH, 3)
+
+    # eye: 1 x 1 x 1, texOffs(24, 12); the pupil sits on the east face, the right eye is mirrored in the model
+    eye = Box(24, 12, 1, 1, 1)
+    paint(image, eye.all, p["base"])
+    pixel(image, 26, 13, PUPIL)
+    pixel(image, 25, 13, p["iris"])
+
+    # leg: 2 x 3 x 2, texOffs(0, 20); foot: 3 x 1 x 3, texOffs(10, 20)
+    leg = Box(0, 20, 2, 3, 2)
+    paint(image, leg.all, p["base"])
+    paint(image, leg.bottom, p["dark"], 5)
+    speckle(image, leg.all, p["dark"], 0.1)
+    foot = Box(10, 20, 3, 1, 3)
+    paint(image, foot.all, p["dark"], 5)
+
+    # tail: four segments, texOffs(24, 20), (36, 20), (48, 20), (48, 24); the tip has the marking colour
+    for offset, width in ((24, 2), (36, 2), (48, 1)):
+        segment = Box(offset, 20, width, width, 3)
+        paint(image, segment.all, p["base"])
+        paint(image, segment.bottom, p["belly"], 4)
+        speckle(image, segment.all, p["dark"], 0.12)
+    x0, y0, x1, y1 = Box(24, 20, 2, 2, 3).top
+    paint(image, (x0, y0, x1, y0 + 1), p["mark"], 5)
+    paint(image, Box(48, 24, 1, 1, 3).all, p["mark"], 5)
+
     return image
 
 
@@ -195,7 +282,8 @@ EGG_OUTLINE = [
 ]
 
 
-def spawn_egg():
+def spawn_egg(light, base, mid, dark_spot, light_spot):
+    """A spawn egg in the style of the eggs of the game: a dark outline, a light top, a darker bottom and spots."""
     image = np.zeros((16, 16, 4), dtype=np.int32)
     for y, row in enumerate(EGG_OUTLINE):
         for x, character in enumerate(row):
@@ -204,25 +292,29 @@ def spawn_egg():
             if character == "#":
                 color = (0x10, 0x14, 0x0E)
             elif character == "G":
-                color = SKIN_DARK
+                color = dark_spot
             elif character == "y":
-                color = SPOT
+                color = light_spot
             elif y <= 4 and 5 <= x <= 10:
-                color = SKIN_LIGHT
+                color = light
             elif y >= 11 or x >= 12:
-                color = SKIN_MID
+                color = mid
             else:
-                color = SKIN
+                color = base
             image[y, x, :3] = np.array(color) + noise((), 5)
             image[y, x, 3] = 255
     return image
 
 
 def main():
-    os.makedirs(os.path.join(TEXTURES, "entity"), exist_ok=True)
+    os.makedirs(os.path.join(TEXTURES, "entity", "lizard"), exist_ok=True)
     os.makedirs(os.path.join(TEXTURES, "item"), exist_ok=True)
     write_png(os.path.join(TEXTURES, "entity", "chameleon.png"), chameleon_skin() / 255.0)
-    write_png(os.path.join(TEXTURES, "item", "chameleon_spawn_egg.png"), spawn_egg() / 255.0)
+    for name, palette in LIZARD_VARIANTS.items():
+        write_png(os.path.join(TEXTURES, "entity", "lizard", name + ".png"), lizard_skin(palette) / 255.0)
+    write_png(os.path.join(TEXTURES, "item", "chameleon_spawn_egg.png"), spawn_egg(SKIN_LIGHT, SKIN, SKIN_MID, SKIN_DARK, SPOT) / 255.0)
+    write_png(os.path.join(TEXTURES, "item", "lizard_spawn_egg.png"),
+              spawn_egg((0xF4, 0xE4, 0xB0), (0xE6, 0xC8, 0x84), (0xD0, 0xA8, 0x60), (0x7A, 0x4A, 0x22), (0x30, 0x6A, 0x8A)) / 255.0)
     print("written", os.path.normpath(TEXTURES))
 
 

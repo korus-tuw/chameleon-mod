@@ -2,6 +2,7 @@ package smoketest;
 
 import dev.korus.chameleon.ChameleonMod;
 import dev.korus.chameleon.entity.Chameleon;
+import dev.korus.chameleon.entity.Lizard;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -31,6 +32,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
@@ -53,7 +57,9 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Checks the Chameleon mod inside a running dev client and takes screenshots; only active with
@@ -61,14 +67,15 @@ import java.util.TreeMap;
  * <p>
  * A normal creative world with a fixed seed is created (a flat one would not show whether all biomes get the
  * chameleons, because Fabric picks the biomes of the world's biome source). A stone platform is built at height 200
- * so that the scripted part does not depend on the terrain, and the chameleons are placed there: the spawn rules,
+ * so that the scripted part does not depend on the terrain, and the animals are placed there: the spawn rules,
  * the opacity when a player comes close, after an interaction, feeding with the wrong and the right food, the baby,
- * the spawn egg and the camouflage after being hurt are checked one after another. Everything that needs the server
+ * the spawn egg, the camouflage after being hurt and the tongue flicks of the chameleons are checked one after
+ * another, then the colours, the climbing and the spawn egg of the lizards. Everything that needs the server
  * runs in jobs on the server thread; their results are read a few ticks later.
  */
 public final class ChameleonSmokeTest {
     private static final Logger LOGGER = LoggerFactory.getLogger("chameleon_smoketest");
-    private static final int MAX_TICKS = 20 * 600;
+    private static final long MAX_MILLIS = 10 * 60 * 1000L;
     private static final String WORLD = "chameleon-smoketest";
     private static final float EPSILON = 0.03F;
     /** The platform lies from -16 to 15 in x and z; the chameleons stand towards negative z. */
@@ -78,13 +85,23 @@ public final class ChameleonSmokeTest {
     private static final double SPAWN_Z = 0.5;
     /** Looking north (towards the chameleons, which stand at negative z). */
     private static final float YAW_NORTH = 180.0F;
+    /** Looking south, towards the lizards. */
+    private static final float YAW_SOUTH = 0.0F;
     private static final AABB PLATFORM = new AABB(-24, PLATFORM_Y - 2, -24, 24, PLATFORM_Y + 30, 24);
     /** Where the spawn egg is used and counted. */
     private static final Vec3 EGG_TARGET = new Vec3(5.5, GROUND_Y, -4.5);
+    /** The lizards live in the south-west of the platform; the climbing wall stands at x = WALL_X. */
+    private static final int WALL_X = -10;
+    private static final Vec3 LIZARD_EGG_TARGET = new Vec3(-10.5, GROUND_Y, 6.5);
+    private static final int[] LIZARD_ROWS = {8, 9};
+    /** Steps that run again every tick until they are done; they log only when something happens. */
+    private static final Set<Integer> REPEATING_STEPS = Set.of(4, 11, 30, 36, 37);
 
     private static int ticks;
-    private static int wait;
-    private static int step;
+    private static long startMillis;
+    /** The server tick until which the test waits before the next step runs; -1 when it does not wait. */
+    private static int waitUntilServerTick = -1;
+    private static int step = 0;
     private static int settle = -1;
     private static boolean worldRequested;
 
@@ -98,6 +115,18 @@ public final class ChameleonSmokeTest {
     private static int breedPolls;
     private static int interactionTick;
     private static int beforeEgg;
+    private static final int[] lizardIds = new int[12];
+    private static int climberId;
+    private static long climbStartMillis;
+    private static double climbMaxY;
+    private static boolean climbShot;
+    private static int beforeLizards;
+    private static float tongueMax;
+    private static boolean tongueShot;
+    private static long tongueStartMillis;
+    private static float spontaneousMax;
+    /** Since when a step waits for a state of the client. */
+    private static long clientWaitStartMillis;
 
     private ChameleonSmokeTest() {
     }
@@ -111,7 +140,10 @@ public final class ChameleonSmokeTest {
 
     private static void tick(Minecraft mc) {
         try {
-            if (++ticks > MAX_TICKS) {
+            ticks++;
+            if (startMillis == 0) {
+                startMillis = System.currentTimeMillis();
+            } else if (System.currentTimeMillis() - startMillis > MAX_MILLIS) {
                 throw new IllegalStateException("TIMEOUT at step " + step);
             }
             if (mc.screen instanceof AccessibilityOnboardingScreen) {
@@ -134,17 +166,20 @@ public final class ChameleonSmokeTest {
                 }
                 return;
             }
-            if (settle < 40) {
+            if (settle < 0) {
                 // let the world finish loading before anything is sent
-                settle++;
-                return;
+                settle = 0;
+                pause(mc.getSingleplayerServer(), 40);
             }
             if (serverError != null) {
                 throw new IllegalStateException("server job failed at step " + step, serverError);
             }
-            if (wait > 0) {
-                wait--;
-                return;
+            if (waitUntilServerTick >= 0) {
+                // pauses are counted in server ticks, so that the frame rate of the client does not matter
+                if (mc.getSingleplayerServer().getTickCount() < waitUntilServerTick) {
+                    return;
+                }
+                waitUntilServerTick = -1;
             }
             runStep(mc);
         } catch (Throwable t) {
@@ -157,7 +192,9 @@ public final class ChameleonSmokeTest {
         LocalPlayer player = mc.player;
         ClientLevel level = mc.level;
         MinecraftServer server = mc.getSingleplayerServer();
-        LOGGER.info("[test] step {} at {}", step, player.blockPosition());
+        if (!REPEATING_STEPS.contains(step)) {
+            LOGGER.info("[test] step {} at {}", step, player.blockPosition());
+        }
         switch (step) {
             case 0 -> {
                 onServer(server, s -> {
@@ -170,7 +207,7 @@ public final class ChameleonSmokeTest {
                     teleport(s, SPAWN_X, GROUND_Y, SPAWN_Z);
                     serverResult = "world spawn biome " + biomeName(overworld, 0, 0) + "; " + biomes;
                 });
-                wait = 30;
+                pause(server, 30);
                 step = 1;
             }
             case 1 -> {
@@ -182,7 +219,7 @@ public final class ChameleonSmokeTest {
                     removeMobs(overworld);
                     placeScreenshotChameleons(overworld);
                 });
-                wait = 20;
+                pause(server, 20);
                 step = 2;
             }
             case 2 -> {
@@ -197,17 +234,25 @@ public final class ChameleonSmokeTest {
                     check(!server(s, idA).isCamouflaged() && !server(s, idB).isCamouflaged(), "the server thinks a chameleon 8 blocks away is camouflaged");
                     serverResult = checkDarkSpawnRule(s.overworld());
                 });
-                wait = 5;
+                pause(server, 5);
                 step = 3;
             }
             case 3 -> {
                 LOGGER.info("[test] {}", serverResult);
                 // 3.5 blocks from A (camouflaged), 4.6 blocks from B (too far)
                 teleport(mc, server, -1.5, GROUND_Y, -5.0, YAW_NORTH, 18.0F);
+                clientWaitStartMillis = System.currentTimeMillis();
+                pause(server, 5);
                 step = 4;
             }
             case 4 -> {
-                wait = 40;
+                // waits until the client has faded A to transparent; right after a teleport the client may lag behind
+                Chameleon a = twin(level, idA);
+                check(System.currentTimeMillis() - clientWaitStartMillis < 15_000L,
+                        "A did not turn transparent on the client within 15 seconds, alpha " + (a == null ? "?" : a.getCamouflageAlpha(1.0F)));
+                if (a == null || a.getCamouflageAlpha(1.0F) > Chameleon.CAMOUFLAGE_ALPHA + 0.005F) {
+                    return;
+                }
                 step = 5;
             }
             case 5 -> {
@@ -222,7 +267,7 @@ public final class ChameleonSmokeTest {
                     check(!server(s, idB).isCamouflaged(), "server: B is camouflaged at 4.6 blocks");
                     serverResult = "ok";
                 });
-                wait = 5;
+                pause(server, 5);
                 step = 6;
             }
             case 6 -> {
@@ -232,7 +277,7 @@ public final class ChameleonSmokeTest {
                 Chameleon a = twin(level, idA);
                 LOGGER.info("[test] right click on A with an empty hand: {}", mc.gameMode.interact(player, a, new EntityHitResult(a), InteractionHand.MAIN_HAND));
                 interactionTick = ticks;
-                wait = 10;
+                pause(server, 10);
                 step = 7;
             }
             case 7 -> {
@@ -245,7 +290,7 @@ public final class ChameleonSmokeTest {
             }
             case 8 -> {
                 LOGGER.info("[test] {}", serverResult);
-                wait = 15;
+                pause(server, 15);
                 step = 9;
             }
             case 9 -> {
@@ -254,7 +299,8 @@ public final class ChameleonSmokeTest {
                 check(near(a.getCamouflageAlpha(1.0F), Chameleon.CAMOUFLAGE_ALPHA),
                         "A must stay transparent for a while after the interaction, alpha is " + a.getCamouflageAlpha(1.0F));
                 screenshot(mc, "chameleon_03_after_interaction.png");
-                wait = 100;
+                clientWaitStartMillis = System.currentTimeMillis();
+                pause(server, 100);
                 step = 10;
             }
             case 10 -> {
@@ -262,13 +308,18 @@ public final class ChameleonSmokeTest {
                     check(!server(s, idA).isCamouflaged(), "server: A is still camouflaged more than 5 seconds after the interaction");
                     serverResult = "ok";
                 });
-                wait = 30;
+                pause(server, 30);
                 step = 11;
             }
             case 11 -> {
-                LOGGER.info("[test] {}", serverResult);
+                // waits until the client has faded A back to opaque
                 Chameleon a = twin(level, idA);
-                check(near(a.getCamouflageAlpha(1.0F), 1.0F), "A must be opaque again after the interaction wore off, alpha is " + a.getCamouflageAlpha(1.0F));
+                check(System.currentTimeMillis() - clientWaitStartMillis < 20_000L,
+                        "A did not turn opaque again on the client within 15 seconds after the interaction wore off, alpha " + (a == null ? "?" : a.getCamouflageAlpha(1.0F)));
+                if (a == null || a.getCamouflageAlpha(1.0F) < 0.995F) {
+                    return;
+                }
+                LOGGER.info("[test] {}", serverResult);
                 onServer(server, s -> {
                     ServerLevel overworld = s.overworld();
                     idC = spawn(overworld, 5.0, GROUND_Y, -6.0, 0.0F, false).getId();
@@ -277,7 +328,7 @@ public final class ChameleonSmokeTest {
                     serverResult = "ok";
                 });
                 look(mc, YAW_NORTH, 12.0F);
-                wait = 15;
+                pause(server, 15);
                 step = 12;
             }
             case 12 -> {
@@ -285,13 +336,13 @@ public final class ChameleonSmokeTest {
                 give(mc, 1, new ItemStack(Items.APPLE, 2));
                 give(mc, 2, new ItemStack(ChameleonMod.CHAMELEON_SPAWN_EGG));
                 select(mc, 0);
-                wait = 10;
+                pause(server, 10);
                 step = 13;
             }
             case 13 -> {
                 Chameleon c = twin(level, idC);
                 LOGGER.info("[test] right click on C with a raw cod: {}", mc.gameMode.interact(player, c, new EntityHitResult(c), InteractionHand.MAIN_HAND));
-                wait = 10;
+                pause(server, 10);
                 step = 14;
             }
             case 14 -> {
@@ -299,7 +350,7 @@ public final class ChameleonSmokeTest {
                     check(!server(s, idC).isInLove(), "a raw cod put the chameleon in love, only apples may");
                     serverResult = "ok";
                 });
-                wait = 5;
+                pause(server, 5);
                 step = 15;
             }
             case 15 -> {
@@ -310,7 +361,7 @@ public final class ChameleonSmokeTest {
                 LOGGER.info("[test] right click on C with an apple: {}", mc.gameMode.interact(player, c, new EntityHitResult(c), InteractionHand.MAIN_HAND));
                 LOGGER.info("[test] right click on D with an apple: {}", mc.gameMode.interact(player, d, new EntityHitResult(d), InteractionHand.MAIN_HAND));
                 // the apple stays in the hand: like cats, chameleons in love are not distracted by it
-                wait = 12;
+                pause(server, 12);
                 step = 16;
             }
             case 16 -> {
@@ -320,7 +371,7 @@ public final class ChameleonSmokeTest {
                     serverResult = "ok";
                 });
                 breedPolls = 0;
-                wait = 5;
+                pause(server, 5);
                 step = 17;
             }
             case 17 -> {
@@ -336,13 +387,13 @@ public final class ChameleonSmokeTest {
                         LOGGER.info("[test] parents: {} || {}", describe(server(s, idC)), describe(server(s, idD)));
                     }
                 });
-                wait = 20;
+                pause(server, 20);
                 step = 18;
             }
             case 18 -> {
                 if (serverResult.isEmpty()) {
                     check(++breedPolls < 30, "no baby 30 seconds after both parents were in love");
-                    wait = 20;
+                    pause(server, 20);
                     LOGGER.info("[test] waiting for the baby, poll {}", breedPolls);
                     step = 17;
                     return;
@@ -355,7 +406,7 @@ public final class ChameleonSmokeTest {
                     check(!c.isInLove() && !d.isInLove(), "the parents are still in love after the baby was born");
                     serverResult = "parents' cooldown " + c.getAge() + " ticks, like cats";
                 });
-                wait = 5;
+                pause(server, 5);
                 step = 19;
             }
             case 19 -> {
@@ -366,7 +417,7 @@ public final class ChameleonSmokeTest {
             }
             case 20 -> {
                 onServer(server, s -> beforeEgg = chameleonsNear(s.overworld(), EGG_TARGET));
-                wait = 40;
+                pause(server, 40);
                 step = 21;
             }
             case 21 -> {
@@ -376,7 +427,7 @@ public final class ChameleonSmokeTest {
                 BlockPos target = new BlockPos(5, PLATFORM_Y, -4);
                 BlockHitResult hit = new BlockHitResult(new Vec3(5.5, GROUND_Y, -4.0), Direction.UP, target, false);
                 LOGGER.info("[test] spawn egg on the ground: {}", mc.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, hit));
-                wait = 15;
+                pause(server, 15);
                 step = 22;
             }
             case 22 -> {
@@ -394,7 +445,7 @@ public final class ChameleonSmokeTest {
                     check(best < 4.0, "no chameleon appeared on the block where the spawn egg was used");
                     serverResult = "one chameleon appeared on the clicked block (" + beforeEgg + " before, " + after + " after)";
                 });
-                wait = 5;
+                pause(server, 5);
                 step = 23;
             }
             case 23 -> {
@@ -412,7 +463,7 @@ public final class ChameleonSmokeTest {
                     check(e.hurtServer(overworld, overworld.damageSources().generic(), 1.0F), "the chameleon could not be hurt");
                     serverResult = "ok";
                 });
-                wait = 5;
+                pause(server, 5);
                 step = 25;
             }
             case 25 -> {
@@ -420,12 +471,12 @@ public final class ChameleonSmokeTest {
                     check(server(s, idE).isCamouflaged(), "server: the chameleon is not camouflaged after being hurt");
                     serverResult = "ok";
                 });
-                wait = 5;
+                pause(server, 5);
                 step = 26;
             }
             case 26 -> {
                 LOGGER.info("[test] hurt without a player nearby: {}", serverResult);
-                wait = 110;
+                pause(server, 110);
                 step = 27;
             }
             case 27 -> {
@@ -433,15 +484,175 @@ public final class ChameleonSmokeTest {
                     check(!server(s, idE).isCamouflaged(), "server: the chameleon is still camouflaged more than 5 seconds after being hurt");
                     serverResult = "ok";
                 });
-                wait = 5;
+                pause(server, 5);
                 step = 28;
             }
+            // ---------- lizards ----------
             case 28 -> {
                 LOGGER.info("[test] {}", serverResult);
-                LOGGER.info("[test] PASSED: natural spawning, spawn rules, all overworld biomes, transparency near a player and after an interaction, "
-                        + "apples only, breeding with cooldown, spawn egg, camouflage after being hurt");
-                mc.stop();
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    buildLizardArea(overworld);
+                    // twelve lizards in two rows; which colours they get is random
+                    int index = 0;
+                    for (int z : LIZARD_ROWS) {
+                        for (int i = 0; i < lizardIds.length / LIZARD_ROWS.length; i++) {
+                            lizardIds[index++] = spawnLizard(overworld, -13.0 + 1.2 * i, GROUND_Y, z + 0.5, YAW_NORTH, true).getId();
+                        }
+                    }
+                    teleport(s, -10.0, GROUND_Y, 4.0);
+                    serverResult = "ok";
+                });
+                look(mc, YAW_SOUTH, 18.0F);
+                pause(server, 25);
                 step = 29;
+            }
+            case 29 -> {
+                Set<Integer> colours = new TreeSet<>();
+                for (int id : lizardIds) {
+                    Lizard lizard = lizardTwin(level, id);
+                    check(lizard != null, "the client did not receive the lizard with id " + id);
+                    check(lizard.getVariant() >= 0, "the lizard with id " + id + " has no colour on the client");
+                    colours.add(lizard.getVariant());
+                }
+                check(colours.size() >= 2, "all " + lizardIds.length + " lizards got the same colour " + colours);
+                LOGGER.info("[test] lizards: {} of {} colours among {} lizards", colours.size(), Lizard.VARIANTS.size(), lizardIds.length);
+                screenshot(mc, "lizard_01_colours.png");
+                onServer(server, s -> {
+                    // the climbing lizard starts west of the wall and walks east in the next step; without its
+                    // strolling goal nothing else moves it
+                    Lizard lizard = spawnLizard(s.overworld(), WALL_X - 2.5, GROUND_Y, 12.5, 270.0F, false);
+                    removeStrollingGoal(lizard);
+                    climberId = lizard.getId();
+                    climbStartMillis = System.currentTimeMillis();
+                    teleport(s, WALL_X - 3.5, GROUND_Y, 7.5);
+                    serverResult = "ok";
+                });
+                look(mc, -38.0F, 22.0F);
+                pause(server, 25);
+                step = 30;
+            }
+            case 30 -> {
+                // every tick: the lizard is told to walk east like a goal would do; its height is watched on the client
+                onServer(server, s -> {
+                    Lizard climber = serverLizard(s, climberId);
+                    climber.getNavigation().stop();
+                    climber.getMoveControl().setWantedPosition(WALL_X + 2.5, GROUND_Y, 12.5, 1.0);
+                });
+                Lizard climber = lizardTwin(level, climberId);
+                check(climber != null, "the client lost the climbing lizard");
+                climbMaxY = Math.max(climbMaxY, climber.getY());
+                if (!climbShot && climber.getY() > GROUND_Y + 1.5) {
+                    climbShot = true;
+                    screenshot(mc, "lizard_02_climbing.png");
+                }
+                boolean across = climber.getX() > WALL_X + 0.5 && climber.onGround() && Math.abs(climber.getY() - GROUND_Y) < 0.1;
+                if (!across) {
+                    check(System.currentTimeMillis() - climbStartMillis < 15_000L, "the lizard did not climb over the 3 blocks high wall: " + climber.position()
+                            + " after " + (System.currentTimeMillis() - climbStartMillis) + " ms, highest point " + climbMaxY);
+                    return;
+                }
+                check(climbMaxY >= GROUND_Y + 2.9, "the lizard got over the wall without climbing it, highest point " + climbMaxY);
+                LOGGER.info("[test] lizards: climbed over the 3 blocks high wall in {} ms, highest point y {}",
+                        System.currentTimeMillis() - climbStartMillis, climbMaxY);
+                pause(server, 10);
+                step = 31;
+            }
+            case 31 -> {
+                teleport(mc, server, -10.5, GROUND_Y, 3.0, YAW_SOUTH, 22.0F);
+                step = 32;
+            }
+            case 32 -> {
+                onServer(server, s -> beforeLizards = lizardsNear(s.overworld(), LIZARD_EGG_TARGET));
+                give(mc, 2, new ItemStack(ChameleonMod.LIZARD_SPAWN_EGG));
+                select(mc, 2);
+                pause(server, 15);
+                step = 33;
+            }
+            case 33 -> {
+                // the egg is used on the ground in front of the player
+                BlockPos target = new BlockPos(-11, PLATFORM_Y, 6);
+                BlockHitResult hit = new BlockHitResult(LIZARD_EGG_TARGET, Direction.UP, target, false);
+                LOGGER.info("[test] lizard spawn egg on the ground: {}", mc.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, hit));
+                pause(server, 15);
+                step = 34;
+            }
+            case 34 -> {
+                onServer(server, s -> {
+                    int after = lizardsNear(s.overworld(), LIZARD_EGG_TARGET);
+                    check(after == beforeLizards + 1, "the lizard spawn egg did not add exactly one lizard: " + beforeLizards + " before, " + after + " after");
+                    Lizard nearest = null;
+                    double best = Double.MAX_VALUE;
+                    for (Lizard lizard : lizards(s.overworld())) {
+                        double distance = lizard.position().distanceToSqr(LIZARD_EGG_TARGET);
+                        if (distance < best) {
+                            best = distance;
+                            nearest = lizard;
+                        }
+                    }
+                    check(best < 4.0 && nearest.getVariant() >= 0, "no lizard with a colour appeared where the spawn egg was used");
+                    serverResult = "one " + Lizard.VARIANTS.get(nearest.getVariant()) + " lizard appeared on the clicked block (" + beforeLizards + " before, " + after + " after)";
+                });
+                pause(server, 5);
+                step = 35;
+            }
+            // ---------- the tongue of the chameleons ----------
+            case 35 -> {
+                LOGGER.info("[test] lizard spawn egg: {}", serverResult);
+                screenshot(mc, "lizard_03_spawn_egg.png");
+                // 5.5 blocks from A, which faces west: the tongue is seen from the side, and A stays opaque
+                teleport(mc, server, -1.5, GROUND_Y, -3.0, YAW_NORTH, 25.0F);
+                step = 36;
+            }
+            case 36 -> {
+                Chameleon a = twin(level, idA);
+                if (tongueStartMillis == 0) {
+                    // the flick is started by hand here, so that it is caught for the screenshot
+                    onServer(server, s -> {
+                        server(s, idA).startTongueFlick();
+                        serverResult = "ok";
+                    });
+                    tongueStartMillis = System.currentTimeMillis();
+                    tongueMax = 0.0F;
+                    return;
+                }
+                float extension = a.getTongueExtension(1.0F);
+                tongueMax = Math.max(tongueMax, extension);
+                if (!tongueShot && extension >= 0.97F) {
+                    tongueShot = true;
+                    screenshot(mc, "chameleon_07_tongue.png");
+                }
+                long elapsed = System.currentTimeMillis() - tongueStartMillis;
+                if (elapsed < 1500) {
+                    return;
+                }
+                check(tongueMax >= 0.97F, "the tongue did not come fully out after the flick was started, furthest " + tongueMax);
+                check(extension < 0.05F, "the tongue is still out one and a half seconds after the flick: " + extension);
+                LOGGER.info("[test] tongue: fully out during the started flick, in again one and a half seconds later (furthest {})", tongueMax);
+                // now a flick that the chameleon starts by itself within its longest pause
+                tongueStartMillis = System.currentTimeMillis();
+                spontaneousMax = 0.0F;
+                step = 37;
+            }
+            case 37 -> {
+                Chameleon a = twin(level, idA);
+                spontaneousMax = Math.max(spontaneousMax, a.getTongueExtension(1.0F));
+                long elapsed = System.currentTimeMillis() - tongueStartMillis;
+                if (spontaneousMax < 0.97F) {
+                    check(elapsed < (Chameleon.TONGUE_MAX_INTERVAL_TICKS + Chameleon.TONGUE_FLICK_TICKS + 60) * 50L,
+                            "no tongue flick by itself within " + elapsed + " ms, furthest " + spontaneousMax);
+                    return;
+                }
+                LOGGER.info("[test] tongue: the chameleon flicked by itself after {} ms", elapsed);
+                pause(server, 20);
+                step = 38;
+            }
+            case 38 -> {
+                LOGGER.info("[test] PASSED: natural spawning, spawn rules, all overworld biomes, transparency near a player and after an interaction, "
+                        + "apples only, breeding with cooldown, spawn egg, camouflage after being hurt, tongue flicks, "
+                        + "lizard colours, lizard climbing over a wall, lizard spawn egg");
+                mc.stop();
+                step = 39;
             }
             default -> mc.stop();
         }
@@ -454,7 +665,8 @@ public final class ChameleonSmokeTest {
      * The biome does not matter: vanilla animals need grass, chameleons spawn everywhere.
      */
     private static String probeNaturalSpawning(ServerLevel level) {
-        int before = chameleons(level).size();
+        int chameleons = chameleons(level).size();
+        int lizards = lizards(level).size();
         int mobsBefore = mobsInPlatform(level);
         RandomSource random = level.getRandom();
         for (int round = 0; round < 150; round++) {
@@ -463,10 +675,12 @@ public final class ChameleonSmokeTest {
                 NaturalSpawner.spawnMobsForChunkGeneration(level, biome, chunk, random);
             }
         }
-        int chameleons = chameleons(level).size() - before;
+        int newChameleons = chameleons(level).size() - chameleons;
+        int newLizards = lizards(level).size() - lizards;
         int mobs = mobsInPlatform(level) - mobsBefore;
-        check(chameleons > 0, "no chameleon among the " + mobs + " animals that the world generation spawning put on the platform (" + biomeName(level, 0, 0) + ")");
-        return "world generation spawning on the platform: " + chameleons + " chameleons among " + mobs + " animals in " + biomeName(level, 0, 0);
+        check(newChameleons > 0, "no chameleon among the " + mobs + " animals that the world generation spawning put on the platform (" + biomeName(level, 0, 0) + ")");
+        check(newLizards > 0, "no lizard among the " + mobs + " animals that the world generation spawning put on the platform (" + biomeName(level, 0, 0) + ")");
+        return "world generation spawning on the platform: " + newChameleons + " chameleons and " + newLizards + " lizards among " + mobs + " animals in " + biomeName(level, 0, 0);
     }
 
     private static String biomeName(ServerLevel level, int x, int z) {
@@ -501,6 +715,13 @@ public final class ChameleonSmokeTest {
         }
     }
 
+    /** A 3 blocks high stone wall from z = 11 to 15 for the climbing test. */
+    private static void buildLizardArea(ServerLevel level) {
+        for (BlockPos pos : BlockPos.betweenClosed(WALL_X, GROUND_Y, 11, WALL_X, GROUND_Y + 2, 15)) {
+            level.setBlock(pos, Blocks.STONE.defaultBlockState(), 3);
+        }
+    }
+
     private static void placeScreenshotChameleons(ServerLevel level) {
         idA = spawn(level, -1.5, GROUND_Y, -8.5, 90.0F, true).getId();
         idB = spawn(level, 1.5, GROUND_Y, -8.5, 45.0F, true).getId();
@@ -512,6 +733,7 @@ public final class ChameleonSmokeTest {
         check(level.getRawBrightness(stone, 0) > 8, "it is not bright enough by day for a spawn test: " + level.getRawBrightness(stone, 0));
         check(SpawnPlacements.isSpawnPositionOk(ChameleonMod.CHAMELEON, level, stone), "the spawn position above stone is not accepted");
         check(SpawnPlacements.checkSpawnRules(ChameleonMod.CHAMELEON, level, EntitySpawnReason.NATURAL, stone, level.getRandom()), "the spawn rules fail above stone by day (mountains)");
+        check(SpawnPlacements.checkSpawnRules(ChameleonMod.LIZARD, level, EntitySpawnReason.NATURAL, stone, level.getRandom()), "the lizard spawn rules fail above stone by day");
         BlockPos sand = new BlockPos(10, PLATFORM_Y, 14);
         level.setBlock(sand, Blocks.SAND.defaultBlockState(), 3);
         check(SpawnPlacements.isSpawnPositionOk(ChameleonMod.CHAMELEON, level, sand.above()), "the spawn position above sand is not accepted");
@@ -535,45 +757,52 @@ public final class ChameleonSmokeTest {
         check(level.getRawBrightness(dark, 0) <= 8, "it is not dark inside the stone box: " + level.getRawBrightness(dark, 0));
         check(SpawnPlacements.isSpawnPositionOk(ChameleonMod.CHAMELEON, level, dark), "the spawn position inside the box is not accepted");
         check(!SpawnPlacements.checkSpawnRules(ChameleonMod.CHAMELEON, level, EntitySpawnReason.NATURAL, dark, level.getRandom()), "the spawn rules accept a dark place");
+        check(!SpawnPlacements.checkSpawnRules(ChameleonMod.LIZARD, level, EntitySpawnReason.NATURAL, dark, level.getRandom()), "the lizard spawn rules accept a dark place");
         return "spawn rules: rejected in the dark (" + level.getRawBrightness(dark, 0) + " light)";
     }
 
-    /** Every biome of the Overworld must have the chameleons, no biome of the Nether or the End. */
+    /** Every biome of the Overworld must have both animals, no biome of the Nether or the End. */
     private static String describeSpawns(ServerLevel level) {
         HolderLookup<Biome> biomes = level.registryAccess().lookupOrThrow(Registries.BIOME);
         int total = 0;
         int overworld = 0;
-        int overworldWithSpawn = 0;
+        int overworldWithChameleons = 0;
+        int overworldWithLizards = 0;
         int outside = 0;
-        int outsideWithSpawn = 0;
+        int outsideWithSpawns = 0;
         List<String> missing = new ArrayList<>();
         for (Holder<Biome> holder : biomes.listElements().toList()) {
             total++;
-            boolean spawns = hasChameleonSpawn(holder.value());
+            boolean chameleons = hasSpawn(holder.value(), ChameleonMod.CHAMELEON);
+            boolean lizards = hasSpawn(holder.value(), ChameleonMod.LIZARD);
             if (holder.is(BiomeTags.IS_OVERWORLD)) {
                 overworld++;
-                if (spawns) {
-                    overworldWithSpawn++;
-                } else {
+                if (chameleons) {
+                    overworldWithChameleons++;
+                }
+                if (lizards) {
+                    overworldWithLizards++;
+                }
+                if (!chameleons || !lizards) {
                     missing.add(holder.unwrapKey().map(key -> key.identifier().getPath()).orElse("?"));
                 }
             } else {
                 outside++;
-                if (spawns) {
-                    outsideWithSpawn++;
+                if (chameleons || lizards) {
+                    outsideWithSpawns++;
                 }
             }
         }
-        check(overworld > 50 && overworldWithSpawn == overworld,
-                "only " + overworldWithSpawn + " of " + overworld + " overworld biomes have chameleon spawns, missing " + missing);
-        check(outsideWithSpawn == 0, outsideWithSpawn + " biomes outside the overworld have chameleon spawns");
-        return total + " biomes: chameleons spawn in all " + overworld + " overworld biomes and in " + outsideWithSpawn + " of " + outside + " nether and end biomes";
+        check(overworld > 50 && overworldWithChameleons == overworld && overworldWithLizards == overworld,
+                "only " + overworldWithChameleons + " chameleon and " + overworldWithLizards + " lizard spawns in " + overworld + " overworld biomes, missing " + missing);
+        check(outsideWithSpawns == 0, outsideWithSpawns + " biomes outside the overworld have chameleon or lizard spawns");
+        return total + " biomes: chameleons and lizards spawn in all " + overworld + " overworld biomes and in " + outsideWithSpawns + " of " + outside + " nether and end biomes";
     }
 
-    private static boolean hasChameleonSpawn(Biome biome) {
+    private static boolean hasSpawn(Biome biome, EntityType<?> type) {
         WeightedList<MobSpawnSettings.SpawnerData> mobs = biome.getMobSettings().getMobs(MobCategory.CREATURE);
         for (var entry : mobs.unwrap()) {
-            if (entry.value().type() == ChameleonMod.CHAMELEON) {
+            if (entry.value().type() == type) {
                 return true;
             }
         }
@@ -600,6 +829,26 @@ public final class ChameleonSmokeTest {
         return count;
     }
 
+    private static List<Lizard> lizards(ServerLevel level) {
+        List<Lizard> result = new ArrayList<>();
+        for (Entity entity : level.getAllEntities()) {
+            if (entity instanceof Lizard lizard) {
+                result.add(lizard);
+            }
+        }
+        return result;
+    }
+
+    private static int lizardsNear(ServerLevel level, Vec3 center) {
+        int count = 0;
+        for (Lizard lizard : lizards(level)) {
+            if (lizard.position().distanceToSqr(center) < 36.0) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     /** Everything that could keep a chameleon from breeding, for the log. */
     private static String describe(Chameleon chameleon) throws ReflectiveOperationException {
         if (GOAL_SELECTOR == null) {
@@ -618,6 +867,21 @@ public final class ChameleonSmokeTest {
 
     private static java.lang.reflect.Field GOAL_SELECTOR;
 
+    /** Takes away the goal that makes the animal stroll around, so that only the test moves it. */
+    private static void removeStrollingGoal(Mob mob) throws ReflectiveOperationException {
+        if (GOAL_SELECTOR == null) {
+            GOAL_SELECTOR = Mob.class.getDeclaredField("goalSelector");
+            GOAL_SELECTOR.setAccessible(true);
+        }
+
+        GoalSelector selector = (GoalSelector) GOAL_SELECTOR.get(mob);
+        for (WrappedGoal goal : new ArrayList<>(selector.getAvailableGoals())) {
+            if (goal.getGoal() instanceof WaterAvoidingRandomStrollGoal) {
+                selector.removeGoal(goal.getGoal());
+            }
+        }
+    }
+
     private static Chameleon spawn(ServerLevel level, double x, double y, double z, float yaw, boolean noAi) {
         Chameleon chameleon = ChameleonMod.CHAMELEON.create(level, EntitySpawnReason.COMMAND);
         check(chameleon != null, "the entity type could not create a chameleon");
@@ -627,6 +891,17 @@ public final class ChameleonSmokeTest {
         chameleon.setNoAi(noAi);
         level.addFreshEntity(chameleon);
         return chameleon;
+    }
+
+    private static Lizard spawnLizard(ServerLevel level, double x, double y, double z, float yaw, boolean noAi) {
+        Lizard lizard = ChameleonMod.LIZARD.create(level, EntitySpawnReason.COMMAND);
+        check(lizard != null, "the entity type could not create a lizard");
+        lizard.snapTo(x, y, z, yaw, 0.0F);
+        lizard.setYBodyRot(yaw);
+        lizard.setYHeadRot(yaw);
+        lizard.setNoAi(noAi);
+        level.addFreshEntity(lizard);
+        return lizard;
     }
 
     private interface ServerJob {
@@ -642,6 +917,11 @@ public final class ChameleonSmokeTest {
                 serverError = t;
             }
         });
+    }
+
+    /** Lets the given number of server ticks pass before the next step runs. */
+    private static void pause(MinecraftServer server, int serverTicks) {
+        waitUntilServerTick = server.getTickCount() + serverTicks;
     }
 
     private static void command(MinecraftServer server, String text) {
@@ -680,6 +960,17 @@ public final class ChameleonSmokeTest {
     private static Chameleon twin(ClientLevel level, int id) {
         Entity entity = level.getEntity(id);
         return entity instanceof Chameleon chameleon ? chameleon : null;
+    }
+
+    private static Lizard serverLizard(MinecraftServer server, int id) {
+        Entity entity = server.overworld().getEntity(id);
+        check(entity instanceof Lizard, "no lizard with id " + id + " on the server");
+        return (Lizard) entity;
+    }
+
+    private static Lizard lizardTwin(ClientLevel level, int id) {
+        Entity entity = level.getEntity(id);
+        return entity instanceof Lizard lizard ? lizard : null;
     }
 
     private static boolean near(float actual, float expected) {

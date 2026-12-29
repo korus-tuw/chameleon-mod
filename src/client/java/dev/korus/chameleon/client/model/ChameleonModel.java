@@ -12,9 +12,12 @@ import net.minecraft.util.Mth;
 
 public class ChameleonModel extends EntityModel<ChameleonRenderState> {
     private static final float PI = (float) Math.PI;
+    /** How far the tongue reaches in units of the model (16 units are one block before the model is scaled). */
+    private static final float TONGUE_LENGTH = 24.0F;
 
     private final ModelPart body;
     private final ModelPart head;
+    private final ModelPart tongue;
     private final ModelPart leftEye;
     private final ModelPart rightEye;
     private final ModelPart tail2;
@@ -30,6 +33,7 @@ public class ChameleonModel extends EntityModel<ChameleonRenderState> {
         super(root);
         this.body = root.getChild("body");
         this.head = this.body.getChild("head");
+        this.tongue = this.head.getChild("tongue");
         this.leftEye = this.head.getChild("left_eye");
         this.rightEye = this.head.getChild("right_eye");
         this.tail2 = this.body.getChild("tail1").getChild("tail2");
@@ -45,7 +49,7 @@ public class ChameleonModel extends EntityModel<ChameleonRenderState> {
     /**
      * A lizard with a laterally compressed body, a casque on the head, two big eyes that move like turrets, short legs
      * and a long tail that is coiled up behind. The front of the model is the negative z axis; see the texture generator
-     * in {@code tools/make_textures.py} for the meaning of every region of the 64 x 64 texture.
+     * in {@code tools/make_textures.py} for the meaning of every region of the 64 x 128 texture.
      */
     public static LayerDefinition createBodyLayer() {
         MeshDefinition mesh = new MeshDefinition();
@@ -64,6 +68,18 @@ public class ChameleonModel extends EntityModel<ChameleonRenderState> {
                         .texOffs(0, 26).addBox(-1.0F, -4.0F, -2.0F, 2.0F, 2.0F, 2.0F)   // casque
                         .texOffs(10, 26).addBox(-1.0F, -1.0F, -6.0F, 2.0F, 2.0F, 2.0F), // snout
                 PartPose.offset(0.0F, -1.5F, -3.5F)
+        );
+        // The tongue lies inside the snout and is stretched out of it: the pivot sits one unit behind the tip of the
+        // snout, and only the scale along the z axis changes, so the tongue grows out of the mouth.
+        PartDefinition tongue = head.addOrReplaceChild(
+                "tongue",
+                CubeListBuilder.create().texOffs(0, 64).addBox(-0.5F, -0.5F, -TONGUE_LENGTH, 1.0F, 1.0F, TONGUE_LENGTH),
+                PartPose.offset(0.0F, 0.2F, -5.0F)
+        );
+        tongue.addOrReplaceChild(
+                "tongue_tip",
+                CubeListBuilder.create().texOffs(52, 64).addBox(-1.0F, -1.0F, -1.0F, 2.0F, 2.0F, 2.0F),
+                PartPose.offset(0.0F, 0.0F, -TONGUE_LENGTH)
         );
         // the pupils are painted on the west face of the eye texture, so the left eye is mirrored
         head.addOrReplaceChild(
@@ -99,7 +115,7 @@ public class ChameleonModel extends EntityModel<ChameleonRenderState> {
         tail4.addOrReplaceChild(
                 "tail5", CubeListBuilder.create().texOffs(40, 44).addBox(-0.5F, -0.5F, 0.0F, 1.0F, 1.0F, 2.0F), PartPose.offsetAndRotation(0.0F, 0.0F, 2.0F, -0.7F, 0.0F, 0.0F)
         );
-        return LayerDefinition.create(mesh, 64, 64);
+        return LayerDefinition.create(mesh, 64, 128);
     }
 
     @Override
@@ -107,6 +123,8 @@ public class ChameleonModel extends EntityModel<ChameleonRenderState> {
         super.setupAnim(state);
         this.head.xRot = state.xRot * Mth.DEG_TO_RAD;
         this.head.yRot = state.yRot * Mth.DEG_TO_RAD;
+        // a scale of zero would be a degenerate matrix, this little rest stays inside the snout
+        this.tongue.zScale = 0.01F + 0.99F * Mth.clamp(state.tongueExtension, 0.0F, 1.0F);
 
         float walkPos = state.walkAnimationPos * 0.6662F;
         float walkSpeed = state.walkAnimationSpeed;

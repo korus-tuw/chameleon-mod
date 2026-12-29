@@ -30,6 +30,7 @@ public class ChameleonRenderer extends MobRenderer<Chameleon, ChameleonRenderSta
     public void extractRenderState(Chameleon entity, ChameleonRenderState state, float partialTicks) {
         super.extractRenderState(entity, state, partialTicks);
         state.camouflageAlpha = entity.getCamouflageAlpha(partialTicks);
+        state.tongueExtension = entity.getTongueExtension(partialTicks);
     }
 
     @Override

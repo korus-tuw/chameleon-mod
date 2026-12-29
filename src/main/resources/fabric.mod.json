@@ -3,7 +3,7 @@
   "id": "chameleon",
   "version": "${version}",
   "name": "Chameleon",
-  "description": "Adds chameleons. They spawn in every biome, breed like cats when fed apples and turn transparent when a player comes close or interacts with them.",
+  "description": "Adds chameleons that spawn in every biome, breed like cats when fed apples, shoot their tongue and turn transparent near players, and lizards that come in six colours and climb walls.",
   "authors": [
     "Korus"
   ],

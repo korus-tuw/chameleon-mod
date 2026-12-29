@@ -1,4 +1,5 @@
-"""Writes enlarged copies of the mod textures to tools/preview, to look at them.
+"""Writes enlarged copies of the mod textures to tools/preview, to look at them: chameleon.png with the skin of the
+chameleon and its spawn egg, lizards.png with the six colours of the lizard, eggs.png with both spawn eggs.
 
 Usage: python tools/preview_textures.py
 """
@@ -10,6 +11,7 @@ from pngutil import read_png, write_png
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEXTURES = os.path.join(HERE, "..", "src", "main", "resources", "assets", "chameleon", "textures")
+COLOURS = ("green", "sand", "blue", "orange", "gray", "red")
 
 
 def on_white(image):
@@ -17,19 +19,35 @@ def on_white(image):
     return image[:, :, :3] * alpha + (1.0 - alpha)
 
 
+def load(*path):
+    with open(os.path.join(TEXTURES, *path), "rb") as file:
+        return on_white(read_png(file.read()))
+
+
 def enlarge(image, factor):
     return image.repeat(factor, axis=0).repeat(factor, axis=1)
 
 
+def side_by_side(images):
+    separator = np.full((images[0].shape[0], 4, 3), 0.3)
+    parts = []
+    for image in images:
+        if parts:
+            parts.append(separator)
+        parts.append(image)
+    return np.concatenate(parts, axis=1)
+
+
 def main():
     os.makedirs(os.path.join(HERE, "preview"), exist_ok=True)
-    with open(os.path.join(TEXTURES, "entity", "chameleon.png"), "rb") as file:
-        skin = on_white(read_png(file.read()))
-    with open(os.path.join(TEXTURES, "item", "chameleon_spawn_egg.png"), "rb") as file:
-        egg = on_white(read_png(file.read()))
-    separator = np.full((768, 4, 3), 0.3)
-    write_png(os.path.join(HERE, "preview", "textures.png"), np.concatenate([enlarge(skin, 12), separator, enlarge(egg, 48)], axis=1))
-    print("skin", skin.shape, "egg", egg.shape)
+    preview = os.path.join(HERE, "preview")
+    write_png(os.path.join(preview, "chameleon.png"), side_by_side([enlarge(load("entity", "chameleon.png"), 6), enlarge(load("item", "chameleon_spawn_egg.png"), 48)]))
+    write_png(os.path.join(preview, "lizards.png"), side_by_side([enlarge(load("entity", "lizard", colour + ".png"), 6) for colour in COLOURS]))
+    write_png(os.path.join(preview, "eggs.png"), side_by_side([
+        enlarge(load("item", "chameleon_spawn_egg.png"), 24),
+        enlarge(load("item", "lizard_spawn_egg.png"), 24),
+    ]))
+    print("written", preview)
 
 
 if __name__ == "__main__":

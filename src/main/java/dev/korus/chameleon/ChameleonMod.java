@@ -1,6 +1,7 @@
 package dev.korus.chameleon;
 
 import dev.korus.chameleon.entity.Chameleon;
+import dev.korus.chameleon.entity.Lizard;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
@@ -27,15 +28,20 @@ public final class ChameleonMod implements ModInitializer {
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
     /**
-     * How often a spawn attempt of the creature category picks a chameleon compared with the other animals of the biome
+     * How often a spawn attempt of the creature category picks the animal compared with the other animals of the biome
      * (sheep 12, pig 10, cow 8), and how many appear at once.
      */
-    private static final int SPAWN_WEIGHT = 8;
-    private static final int SPAWN_MIN_GROUP = 1;
-    private static final int SPAWN_MAX_GROUP = 3;
+    private static final int CHAMELEON_SPAWN_WEIGHT = 8;
+    private static final int CHAMELEON_SPAWN_MIN_GROUP = 1;
+    private static final int CHAMELEON_SPAWN_MAX_GROUP = 3;
+    private static final int LIZARD_SPAWN_WEIGHT = 6;
+    private static final int LIZARD_SPAWN_MIN_GROUP = 1;
+    private static final int LIZARD_SPAWN_MAX_GROUP = 2;
 
     private static final ResourceKey<EntityType<?>> CHAMELEON_KEY = ResourceKey.create(Registries.ENTITY_TYPE, id("chameleon"));
-    private static final ResourceKey<Item> SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, id("chameleon_spawn_egg"));
+    private static final ResourceKey<EntityType<?>> LIZARD_KEY = ResourceKey.create(Registries.ENTITY_TYPE, id("lizard"));
+    private static final ResourceKey<Item> CHAMELEON_SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, id("chameleon_spawn_egg"));
+    private static final ResourceKey<Item> LIZARD_SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, id("lizard_spawn_egg"));
     private static final ResourceKey<CreativeModeTab> SPAWN_EGGS_TAB =
             ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.withDefaultNamespace("spawn_eggs"));
 
@@ -46,8 +52,18 @@ public final class ChameleonMod implements ModInitializer {
                     .sized(0.6F, 0.6F)
                     .eyeHeight(0.45F)
                     .build(CHAMELEON_KEY));
-    public static final Item CHAMELEON_SPAWN_EGG = Registry.register(BuiltInRegistries.ITEM, SPAWN_EGG_KEY,
-            new SpawnEggItem(new Item.Properties().setId(SPAWN_EGG_KEY).spawnEgg(CHAMELEON)));
+    public static final EntityType<Lizard> LIZARD = Registry.register(BuiltInRegistries.ENTITY_TYPE, LIZARD_KEY,
+            FabricEntityType.Builder.createMob(Lizard::new, MobCategory.CREATURE, mob -> mob
+                            // the same rules as for chameleons: any solid surface and light
+                            .spawnPlacement(SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Chameleon::checkChameleonSpawnRules)
+                            .defaultAttributes(Lizard::createAttributes))
+                    .sized(0.6F, 0.4F)
+                    .eyeHeight(0.3F)
+                    .build(LIZARD_KEY));
+    public static final Item CHAMELEON_SPAWN_EGG = Registry.register(BuiltInRegistries.ITEM, CHAMELEON_SPAWN_EGG_KEY,
+            new SpawnEggItem(new Item.Properties().setId(CHAMELEON_SPAWN_EGG_KEY).spawnEgg(CHAMELEON)));
+    public static final Item LIZARD_SPAWN_EGG = Registry.register(BuiltInRegistries.ITEM, LIZARD_SPAWN_EGG_KEY,
+            new SpawnEggItem(new Item.Properties().setId(LIZARD_SPAWN_EGG_KEY).spawnEgg(LIZARD)));
 
     public static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath(MOD_ID, path);
@@ -55,10 +71,16 @@ public final class ChameleonMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        // Chameleons live in every biome of the Overworld, also in those without grass such as deserts.
-        BiomeModifications.addSpawn(BiomeSelectors.foundInOverworld(), MobCategory.CREATURE, CHAMELEON, SPAWN_WEIGHT, SPAWN_MIN_GROUP, SPAWN_MAX_GROUP);
+        // Chameleons and lizards live in every biome of the Overworld, also in those without grass such as deserts.
+        BiomeModifications.addSpawn(BiomeSelectors.foundInOverworld(), MobCategory.CREATURE,
+                CHAMELEON, CHAMELEON_SPAWN_WEIGHT, CHAMELEON_SPAWN_MIN_GROUP, CHAMELEON_SPAWN_MAX_GROUP);
+        BiomeModifications.addSpawn(BiomeSelectors.foundInOverworld(), MobCategory.CREATURE,
+                LIZARD, LIZARD_SPAWN_WEIGHT, LIZARD_SPAWN_MIN_GROUP, LIZARD_SPAWN_MAX_GROUP);
 
-        CreativeModeTabEvents.modifyOutputEvent(SPAWN_EGGS_TAB).register(output -> output.accept(new ItemStack(CHAMELEON_SPAWN_EGG)));
+        CreativeModeTabEvents.modifyOutputEvent(SPAWN_EGGS_TAB).register(output -> {
+            output.accept(new ItemStack(CHAMELEON_SPAWN_EGG));
+            output.accept(new ItemStack(LIZARD_SPAWN_EGG));
+        });
 
         LOGGER.info("Chameleon initialised");
     }

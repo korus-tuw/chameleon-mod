@@ -1,4 +1,6 @@
 {
   "entity.chameleon.chameleon": "Хамелеон",
-  "item.chameleon.chameleon_spawn_egg": "Яйцо призывания хамелеона"
+  "entity.chameleon.lizard": "Ящерица",
+  "item.chameleon.chameleon_spawn_egg": "Яйцо призывания хамелеона",
+  "item.chameleon.lizard_spawn_egg": "Яйцо призывания ящерицы"
 }
