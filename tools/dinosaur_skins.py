@@ -1,14 +1,16 @@
-"""The skins of the three dinosaurs: 256 x 256 each, with the texture offsets of the boxes in TriceratopsModel.java,
-BrachiosaurusModel.java and ParasaurolophusModel.java repeated here.
+"""The skins of the six dinosaurs: 256 x 256 each (the pteranodon 128 x 128), with the texture offsets of the boxes in
+TriceratopsModel.java, BrachiosaurusModel.java, ParasaurolophusModel.java, PteranodonModel.java, StegosaurusModel.java
+and TherizinosaurusModel.java repeated here.
 
-Every box is painted like skin (a dark back, a light belly, scattered scales); eyes, stripes, spots, horns, the frill
-and the crest are painted on top. Imported by make_textures.py.
+Every box is painted like skin (a dark back, a light belly, scattered scales); eyes, stripes, spots, horns, the frill,
+the crest, the plates and the claws are painted on top. Imported by make_textures.py.
 """
 import numpy as np
 
 from skinutil import Box, paint, pixel, rng, speckle
 
 SIZE = 256
+PTERANODON_SIZE = 128
 
 TRICERATOPS = dict(
     base=(0x8E, 0x70, 0x54), dark=(0x66, 0x4E, 0x38), light=(0xA8, 0x8C, 0x6C), belly=(0xC8, 0xB0, 0x8E),
@@ -23,6 +25,22 @@ PARASAUROLOPHUS = dict(
     base=(0x5E, 0x9C, 0x8A), dark=(0x3E, 0x74, 0x64), light=(0x86, 0xBC, 0xA8), belly=(0xDC, 0xE8, 0xC8),
     stripe=(0x2C, 0x56, 0x4E), crest=(0xE0, 0x74, 0x3C), crest_dark=(0xA4, 0x4A, 0x22), bill=(0x8A, 0x9A, 0x6A),
     iris=(0xE8, 0x90, 0x30), eye=(0x14, 0x12, 0x0C), mouth=(0x5A, 0x2E, 0x2E), foot=(0x46, 0x66, 0x5A),
+)
+PTERANODON = dict(
+    base=(0x8C, 0x80, 0x88), dark=(0x60, 0x56, 0x60), light=(0xB2, 0xA6, 0xAC), belly=(0xE4, 0xDA, 0xD4),
+    wing=(0x6C, 0x60, 0x6C), wing_tip=(0x4C, 0x42, 0x4E), crest=(0xC8, 0x6A, 0x38), crest_dark=(0x8E, 0x44, 0x20),
+    beak=(0xE2, 0xDA, 0xCA), beak_dark=(0x9A, 0x8E, 0x7E), iris=(0x30, 0x28, 0x24), eye=(0x10, 0x0C, 0x08),
+    fish=(0xB0, 0xBA, 0xC2), fish_dark=(0x64, 0x74, 0x80), fish_belly=(0xE8, 0xEC, 0xF0),
+)
+STEGOSAURUS = dict(
+    base=(0x86, 0x94, 0x62), dark=(0x5C, 0x6A, 0x40), light=(0xAA, 0xB6, 0x84), belly=(0xD6, 0xD0, 0xA6),
+    plate=(0xC8, 0x8A, 0x4C), plate_dark=(0x8E, 0x56, 0x2E), plate_rim=(0xE6, 0xC8, 0x96), spike=(0xE6, 0xDC, 0xC4),
+    spike_dark=(0xB0, 0xA0, 0x84), hoof=(0x44, 0x3C, 0x30), iris=(0x3A, 0x26, 0x16), eye=(0x10, 0x0C, 0x08), mouth=(0x4A, 0x3A, 0x28),
+)
+THERIZINOSAURUS = dict(
+    base=(0x6E, 0x5C, 0x4C), dark=(0x4C, 0x3E, 0x34), light=(0x92, 0x7E, 0x6A), belly=(0xD8, 0xC8, 0xA8),
+    stripe=(0x3E, 0x32, 0x2A), claw=(0xE8, 0xE0, 0xC8), claw_dark=(0xB0, 0xA0, 0x84), beak=(0xC8, 0xB8, 0x96),
+    iris=(0xD8, 0xA0, 0x30), eye=(0x14, 0x12, 0x0C), mouth=(0x4A, 0x2E, 0x28), foot=(0x5A, 0x4A, 0x3C),
 )
 
 
@@ -290,5 +308,212 @@ def parasaurolophus_skin():
         skin(image, tail, p["base"], p["dark"], p["belly"], back_rows=1, belly_rows=max(h // 3, 1))
         stripes(image, tail.west, p["stripe"], 6, 2, max(h - 3, 1))
         stripes(image, tail.east, p["stripe"], 6, 2, max(h - 3, 1))
+
+    return image
+
+
+def pteranodon_skin():
+    """Grey brown skin, dark wings that get darker towards the tips, a pale beak, an orange crest and a silver fish."""
+    p = PTERANODON
+    image = np.zeros((PTERANODON_SIZE, PTERANODON_SIZE, 4), dtype=np.int32)
+
+    # body: 8 wide, 8 high, 24 long, texOffs(0, 0)
+    skin(image, Box(0, 0, 8, 8, 24), p["base"], p["dark"], p["belly"], back_rows=2, belly_rows=2)
+
+    # neck: 6 x 6 x 10, texOffs(0, 34)
+    skin(image, Box(0, 34, 6, 6, 10), mix(p["base"], p["light"], 0.2), p["dark"], p["belly"], back_rows=2, belly_rows=2)
+
+    # head: 6 x 5 x 9, texOffs(0, 52); the eyes sit towards the front of the sides
+    head = Box(0, 52, 6, 5, 9)
+    skin(image, head, mix(p["base"], p["light"], 0.3), p["dark"], p["belly"], back_rows=1, belly_rows=1)
+    x0, y0, x1, y1 = head.west
+    eye(image, head.west, p["iris"], p["eye"], x1 - 3, y0 + 1)
+    x0, y0, x1, y1 = head.east
+    eye(image, head.east, p["iris"], p["eye"], x0 + 1, y0 + 1)
+
+    # beak: 3 x 3 x 12, texOffs(34, 52), pale with a darker base; the front face is the tip
+    beak = Box(34, 52, 3, 3, 12)
+    for face in (beak.west, beak.east):
+        gradient(image, face, p["beak_dark"], p["beak"])
+    paint(image, beak.top, p["beak"], 3)
+    paint(image, beak.bottom, mix(p["beak"], p["beak_dark"], 0.5), 3)
+    paint(image, beak.north, p["beak"], 3)
+    paint(image, beak.south, p["beak_dark"], 3)
+
+    # crest: 2 x 4 x 14, texOffs(0, 68); the big faces are west and east, orange with dark bands, the tip (the back) darker.
+    # The box runs from the head backwards, so the back of the box is on the right of the west face.
+    crest = Box(0, 68, 2, 4, 14)
+    paint(image, crest.all, p["crest"], 5)
+    for face in (crest.west, crest.east):
+        x0, y0, x1, y1 = face
+        for x in range(x0 + 3, x1 - 2, 5):
+            paint(image, (x, y0, x + 2, y1), p["crest_dark"], 4)
+    paint(image, crest.south, p["crest_dark"], 4)
+    paint(image, crest.top, p["crest_dark"], 4)
+
+    # fish: 3 x 3 x 10, texOffs(34, 68); silver, dark back, pale belly, an eye at the head end
+    fish = Box(34, 68, 3, 3, 10)
+    paint(image, fish.all, p["fish"], 4)
+    paint(image, fish.top, p["fish_dark"], 3)
+    paint(image, fish.bottom, p["fish_belly"], 3)
+    for side in (fish.west, fish.east):
+        x0, y0, x1, y1 = side
+        paint(image, (x0, y0, x1, y0 + 1), p["fish_dark"], 3)
+    pixel(image, fish.west[2] - 2, fish.west[1] + 2, p["eye"])
+
+    # tail: 3 x 3 x 12, texOffs(58, 104), with the vane 8 x 1 x 6, texOffs(0, 120), in the colour of the wings
+    skin(image, Box(58, 104, 3, 3, 12), p["base"], p["dark"], p["belly"], back_rows=1, belly_rows=1)
+    vane = Box(0, 120, 8, 1, 6)
+    paint(image, vane.all, p["wing"], 4)
+    paint(image, vane.top, p["wing_tip"], 3)
+
+    # inner wing 26 x 2 x 12, texOffs(0, 88); tip 20 x 2 x 8, texOffs(0, 104); darker towards the tip
+    inner = Box(0, 88, 26, 2, 12)
+    gradient(image, inner.top, p["wing"], p["wing_tip"])
+    gradient(image, inner.bottom, mix(p["wing"], p["light"], 0.3), p["wing"])
+    for side in (inner.west, inner.north, inner.east, inner.south):
+        x0, y0, x1, y1 = side
+        paint(image, side, p["wing_tip"], 4)
+    tip = Box(0, 104, 20, 2, 8)
+    paint(image, tip.all, p["wing_tip"], 4)
+    gradient(image, tip.top, p["wing_tip"], mix(p["wing_tip"], p["dark"], 0.5))
+
+    # leg 3 x 8 x 3, texOffs(60, 88); foot 4 x 1 x 5, texOffs(76, 88)
+    skin(image, Box(60, 88, 3, 8, 3), p["base"], p["dark"], p["belly"], back_rows=0, belly_rows=0)
+    paint(image, Box(76, 88, 4, 1, 5).all, p["beak_dark"], 3)
+
+    return image
+
+
+def stegosaurus_skin():
+    """Olive skin with a pale belly, orange plates with a light rim and bone coloured spikes on the tail."""
+    p = STEGOSAURUS
+    image = np.zeros((SIZE, SIZE, 4), dtype=np.int32)
+
+    # body: 24 wide, 16 high, 40 long, texOffs(0, 0); the arch of the back 18 x 6 x 26, texOffs(0, 58)
+    body = Box(0, 0, 24, 16, 40)
+    skin(image, body, p["base"], p["dark"], p["belly"], back_rows=2, belly_rows=4)
+    spots(image, body.top, p["dark"], 10, 3.0, 6.0)
+    for side in (body.west, body.east):
+        stripes(image, side, p["dark"], 8, 2, 7)
+    arch = Box(0, 58, 18, 6, 26)
+    paint(image, arch.all, mix(p["base"], p["dark"], 0.3), 6)
+    paint(image, arch.top, p["dark"], 6)
+
+    # neck: 8 x 8 x 8, texOffs(0, 90)
+    skin(image, Box(0, 90, 8, 8, 8), p["base"], p["dark"], p["belly"], back_rows=2, belly_rows=2)
+
+    # head: 8 x 7 x 10, texOffs(36, 90); the eyes sit towards the front of the sides
+    head = Box(36, 90, 8, 7, 10)
+    skin(image, head, mix(p["base"], p["light"], 0.3), p["dark"], p["belly"], back_rows=2, belly_rows=2)
+    x0, y0, x1, y1 = head.west
+    eye(image, head.west, p["iris"], p["eye"], x1 - 4, y0 + 2)
+    x0, y0, x1, y1 = head.east
+    eye(image, head.east, p["iris"], p["eye"], x0 + 2, y0 + 2)
+    x0, y0, x1, y1 = head.north
+    paint(image, (x0, y1 - 2, x1, y1), p["mouth"], 3)
+
+    # plates: 1 wide, 8 to 14 high, 4 to 8 long, texOffs(80 + 20 i, 90); the big faces are west and east
+    for index, (height, length) in enumerate(((8, 5), (12, 7), (14, 8), (13, 8), (10, 6), (6, 4))):
+        plate = Box(80 + index * 20, 90, 1, height, length)
+        paint(image, plate.all, p["plate"], 5)
+        for face in (plate.west, plate.east):
+            x0, y0, x1, y1 = face
+            # the rim along the top and the sides
+            paint(image, (x0, y0, x1, y0 + 2), p["plate_rim"], 4)
+            paint(image, (x0, y0, x0 + 1, y1), p["plate_rim"], 4)
+            paint(image, (x1 - 1, y0, x1, y1), p["plate_rim"], 4)
+            # darker towards the foot of the plate
+            paint(image, (x0 + 1, y1 - 2, x1 - 1, y1), p["plate_dark"], 4)
+        paint(image, plate.top, p["plate_rim"], 4)
+
+    # tail: 8 x 8 x 12, texOffs(0, 112); 6 x 6 x 10, texOffs(48, 112); 4 x 4 x 9, texOffs(88, 112)
+    for offset, w, d in ((0, 8, 12), (48, 6, 10), (88, 4, 9)):
+        tail = Box(offset, 112, w, w, d)
+        skin(image, tail, p["base"], p["dark"], p["belly"], back_rows=1, belly_rows=max(w // 3, 1))
+        if w >= 6:
+            stripes(image, tail.west, p["dark"], 6, 2, w - 2)
+            stripes(image, tail.east, p["dark"], 6, 2, w - 2)
+
+    # spike: 1 x 1 x 14, texOffs(120, 112); the box runs backwards from the tail, so the right of the west face is the tip
+    spike = Box(120, 112, 1, 1, 14)
+    paint(image, spike.all, p["spike"], 3)
+    gradient(image, spike.west, p["spike_dark"], p["spike"])
+    gradient(image, spike.east, p["spike"], p["spike_dark"])
+
+    # front leg 7 x 16 x 10, texOffs(0, 140); hind leg 8 x 16 x 11, texOffs(40, 140); thigh 10 x 8 x 14, texOffs(88, 140)
+    front_leg = Box(0, 140, 7, 16, 10)
+    skin(image, front_leg, mix(p["base"], p["light"], 0.2), p["dark"], p["belly"], back_rows=1, belly_rows=0)
+    hooves(image, front_leg, p["hoof"], 3)
+    hind_leg = Box(40, 140, 8, 16, 11)
+    skin(image, hind_leg, mix(p["base"], p["light"], 0.2), p["dark"], p["belly"], back_rows=1, belly_rows=0)
+    hooves(image, hind_leg, p["hoof"], 3)
+    thigh = Box(88, 140, 10, 8, 14)
+    skin(image, thigh, p["base"], p["dark"], p["belly"], back_rows=2, belly_rows=2)
+    spots(image, thigh.west, p["dark"], 3, 1.5, 2.5)
+    spots(image, thigh.east, p["dark"], 3, 1.5, 2.5)
+
+    return image
+
+
+def therizinosaurus_skin():
+    """Dark brown skin with stripes, a pale belly, a horn coloured beak and long pale claws."""
+    p = THERIZINOSAURUS
+    image = np.zeros((SIZE, SIZE, 4), dtype=np.int32)
+
+    # torso: 24 wide, 22 high, 30 long, texOffs(0, 0); stripes run down the flanks
+    body = Box(0, 0, 24, 22, 30)
+    skin(image, body, p["base"], p["dark"], p["belly"], back_rows=3, belly_rows=5)
+    for side in (body.west, body.east, body.south):
+        stripes(image, side, p["stripe"], 7, 2, 11)
+    paint(image, body.top, p["stripe"], 5)
+
+    # thigh 9 x 12 x 10, texOffs(0, 56); shin 7 x 12 x 7, texOffs(44, 56); foot 8 x 3 x 12, texOffs(80, 56)
+    thigh = Box(0, 56, 9, 12, 10)
+    skin(image, thigh, p["base"], p["dark"], p["belly"], back_rows=2, belly_rows=2)
+    stripes(image, thigh.west, p["stripe"], 5, 2, 8)
+    stripes(image, thigh.east, p["stripe"], 5, 2, 8)
+    shin = Box(44, 56, 7, 12, 7)
+    skin(image, shin, mix(p["base"], p["light"], 0.2), p["dark"], p["belly"], back_rows=1, belly_rows=1)
+    foot = Box(80, 56, 8, 3, 12)
+    paint(image, foot.all, p["foot"], 4)
+    paint(image, foot.bottom, p["dark"], 3)
+
+    # neck: 12 x 12 x 14, texOffs(0, 82). The neck rises steeply, so its top face looks forward: it stays light.
+    neck = Box(0, 82, 12, 12, 14)
+    skin(image, neck, mix(p["base"], p["light"], 0.15), p["dark"], p["belly"], back_rows=2, belly_rows=3)
+    paint(image, neck.top, mix(p["base"], p["light"], 0.15), 5)
+    stripes(image, neck.west, p["stripe"], 5, 2, 6)
+    stripes(image, neck.east, p["stripe"], 5, 2, 6)
+
+    # head: 10 x 10 x 12, texOffs(56, 82); beak: 8 x 4 x 5, texOffs(104, 82). The top of the head is seen from below too.
+    head = Box(56, 82, 10, 10, 12)
+    skin(image, head, mix(p["base"], p["light"], 0.3), p["dark"], p["belly"], back_rows=2, belly_rows=2)
+    paint(image, head.top, mix(p["base"], p["light"], 0.3), 4)
+    x0, y0, x1, y1 = head.west
+    eye(image, head.west, p["iris"], p["eye"], x1 - 5, y0 + 3)
+    x0, y0, x1, y1 = head.east
+    eye(image, head.east, p["iris"], p["eye"], x0 + 2, y0 + 3)
+    beak = Box(104, 82, 8, 4, 5)
+    paint(image, beak.all, p["beak"], 4)
+    paint(image, beak.north, mix(p["beak"], p["belly"], 0.4), 4)
+    paint(image, beak.bottom, p["mouth"], 3)
+
+    # upper arm 5 x 5 x 14, texOffs(0, 112); forearm 4 x 4 x 12, texOffs(44, 112); claw 1 x 1 x 10, texOffs(84, 112)
+    skin(image, Box(0, 112, 5, 5, 14), p["base"], p["dark"], p["belly"], back_rows=1, belly_rows=1)
+    skin(image, Box(44, 112, 4, 4, 12), mix(p["base"], p["light"], 0.2), p["dark"], p["belly"], back_rows=1, belly_rows=1)
+    # the claws run forward from the forearm, so the front of the west face (its right) is the tip
+    claw = Box(84, 112, 1, 1, 10)
+    paint(image, claw.all, p["claw"], 3)
+    gradient(image, claw.west, p["claw_dark"], p["claw"])
+    gradient(image, claw.east, p["claw"], p["claw_dark"])
+
+    # tail: 10 x 10 x 12, texOffs(0, 138); 7 x 7 x 11, texOffs(52, 138); 5 x 5 x 10, texOffs(96, 138); 3 x 3 x 9, texOffs(134, 138)
+    for offset, w, d in ((0, 10, 12), (52, 7, 11), (96, 5, 10), (134, 3, 9)):
+        tail = Box(offset, 138, w, w, d)
+        skin(image, tail, p["base"], p["dark"], p["belly"], back_rows=1, belly_rows=max(w // 3, 1))
+        if w >= 7:
+            stripes(image, tail.west, p["stripe"], 6, 2, w - 3)
+            stripes(image, tail.east, p["stripe"], 6, 2, w - 3)
 
     return image

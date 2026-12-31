@@ -8,5 +8,11 @@
   "entity.reptiles-and-dinosaurs.parasaurolophus": "Паразауролоф",
   "item.reptiles-and-dinosaurs.triceratops_spawn_egg": "Яйцо призывания трицератопса",
   "item.reptiles-and-dinosaurs.brachiosaurus_spawn_egg": "Яйцо призывания брахиозавра",
-  "item.reptiles-and-dinosaurs.parasaurolophus_spawn_egg": "Яйцо призывания паразауролофа"
+  "item.reptiles-and-dinosaurs.parasaurolophus_spawn_egg": "Яйцо призывания паразауролофа",
+  "entity.reptiles-and-dinosaurs.pteranodon": "Птеранодон",
+  "entity.reptiles-and-dinosaurs.stegosaurus": "Стегозавр",
+  "entity.reptiles-and-dinosaurs.therizinosaurus": "Теризинозавр",
+  "item.reptiles-and-dinosaurs.pteranodon_spawn_egg": "Яйцо призывания птеранодона",
+  "item.reptiles-and-dinosaurs.stegosaurus_spawn_egg": "Яйцо призывания стегозавра",
+  "item.reptiles-and-dinosaurs.therizinosaurus_spawn_egg": "Яйцо призывания теризинозавра"
 }

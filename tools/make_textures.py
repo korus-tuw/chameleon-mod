@@ -5,7 +5,7 @@ Writes, into src/main/resources/assets/reptiles-and-dinosaurs/textures,
   entity/chameleon.png, the 64 x 128 skin of the model in ChameleonModel.java (the texture offsets of the boxes are
   repeated here),
   entity/lizard/<colour>.png, the 64 x 64 skin of the model in LizardModel.java, once per colour in LIZARD_VARIANTS,
-  entity/dinosaur/<name>.png, the skins of the three dinosaurs, and item/<name>_spawn_egg.png for each of them.
+  entity/dinosaur/<name>.png, the skins of the six dinosaurs, and item/<name>_spawn_egg.png for each of them.
 The two spawn eggs of the chameleon and the lizard keep their old namespace "chameleon" (their item ids may never
 change, see ReptilesAndDinosaursMod.java), so they are written into assets/chameleon/textures/item.
 Only numpy and zlib are needed.
@@ -15,7 +15,9 @@ import os
 import numpy as np
 
 from pngutil import write_png
-from dinosaur_skins import brachiosaurus_skin, parasaurolophus_skin, triceratops_skin
+from dinosaur_skins import (
+    brachiosaurus_skin, parasaurolophus_skin, pteranodon_skin, stegosaurus_skin, therizinosaurus_skin, triceratops_skin,
+)
 from skinutil import Box, noise, paint, pixel, shifted, speckle
 
 SIZE = 64
@@ -263,6 +265,17 @@ def spawn_egg(light, base, mid, dark_spot, light_spot):
     return image
 
 
+# the spawn eggs of the dinosaurs in the colours of their skins: light top, base, mid bottom, dark spots, light spots
+EGG_COLOURS = {
+    "triceratops": ((0xE0, 0xD0, 0xB0), (0xA8, 0x8A, 0x68), (0x8A, 0x6A, 0x4C), (0x5A, 0x44, 0x30), (0xEC, 0xE4, 0xD4)),
+    "brachiosaurus": ((0xC8, 0xD8, 0xA8), (0x94, 0xAA, 0x7C), (0x7A, 0x8E, 0x60), (0x4A, 0x60, 0x40), (0xE6, 0xEC, 0xD0)),
+    "parasaurolophus": ((0xB0, 0xD8, 0xC8), (0x6E, 0xA8, 0x94), (0x58, 0x8E, 0x7A), (0xE0, 0x74, 0x3C), (0xF0, 0xF4, 0xE4)),
+    "pteranodon": ((0xD0, 0xC8, 0xCC), (0x8C, 0x80, 0x88), (0x70, 0x64, 0x6C), (0xC8, 0x6A, 0x38), (0xE8, 0xE0, 0xDC)),
+    "stegosaurus": ((0xC8, 0xD0, 0xA0), (0x86, 0x94, 0x62), (0x6C, 0x7A, 0x4C), (0xC8, 0x8A, 0x4C), (0xE6, 0xC8, 0x96)),
+    "therizinosaurus": ((0xB8, 0xA6, 0x90), (0x7E, 0x6A, 0x5A), (0x64, 0x54, 0x46), (0x3E, 0x32, 0x2A), (0xE8, 0xE0, 0xC8)),
+}
+
+
 def main():
     os.makedirs(os.path.join(TEXTURES, "entity", "lizard"), exist_ok=True)
     os.makedirs(os.path.join(TEXTURES, "entity", "dinosaur"), exist_ok=True)
@@ -276,15 +289,16 @@ def main():
               spawn_egg(SKIN_LIGHT, SKIN, SKIN_MID, SKIN_DARK, SPOT) / 255.0)
     write_png(os.path.join(LEGACY_ITEM_TEXTURES, "lizard_spawn_egg.png"),
               spawn_egg((0xF4, 0xE4, 0xB0), (0xE6, 0xC8, 0x84), (0xD0, 0xA8, 0x60), (0x7A, 0x4A, 0x22), (0x30, 0x6A, 0x8A)) / 255.0)
-    # the dinosaurs: the skin and an egg in the colours of the skin
-    for name, skin in (("triceratops", triceratops_skin), ("brachiosaurus", brachiosaurus_skin), ("parasaurolophus", parasaurolophus_skin)):
-        write_png(os.path.join(TEXTURES, "entity", "dinosaur", name + ".png"), skin() / 255.0)
-    write_png(os.path.join(TEXTURES, "item", "triceratops_spawn_egg.png"),
-              spawn_egg((0xE0, 0xD0, 0xB0), (0xA8, 0x8A, 0x68), (0x8A, 0x6A, 0x4C), (0x5A, 0x44, 0x30), (0xEC, 0xE4, 0xD4)) / 255.0)
-    write_png(os.path.join(TEXTURES, "item", "brachiosaurus_spawn_egg.png"),
-              spawn_egg((0xC8, 0xD8, 0xA8), (0x94, 0xAA, 0x7C), (0x7A, 0x8E, 0x60), (0x4A, 0x60, 0x40), (0xE6, 0xEC, 0xD0)) / 255.0)
-    write_png(os.path.join(TEXTURES, "item", "parasaurolophus_spawn_egg.png"),
-              spawn_egg((0xB0, 0xD8, 0xC8), (0x6E, 0xA8, 0x94), (0x58, 0x8E, 0x7A), (0xE0, 0x74, 0x3C), (0xF0, 0xF4, 0xE4)) / 255.0)
+    # the dinosaurs: the skin and an egg in the colours of the skin. The eggs of a group follow its skins at once, so
+    # that the random numbers of the older textures do not move when a new animal is added.
+    for group in (
+        (("triceratops", triceratops_skin), ("brachiosaurus", brachiosaurus_skin), ("parasaurolophus", parasaurolophus_skin)),
+        (("pteranodon", pteranodon_skin), ("stegosaurus", stegosaurus_skin), ("therizinosaurus", therizinosaurus_skin)),
+    ):
+        for name, skin in group:
+            write_png(os.path.join(TEXTURES, "entity", "dinosaur", name + ".png"), skin() / 255.0)
+        for name, _ in group:
+            write_png(os.path.join(TEXTURES, "item", name + "_spawn_egg.png"), spawn_egg(*EGG_COLOURS[name]) / 255.0)
     print("written", os.path.normpath(ASSETS))
 
 

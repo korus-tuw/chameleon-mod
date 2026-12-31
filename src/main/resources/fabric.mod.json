@@ -3,7 +3,7 @@
   "id": "reptiles-and-dinosaurs",
   "version": "${version}",
   "name": "Reptiles & Dinosaurs",
-  "description": "Adds chameleons that turn transparent and shoot their tongue, lizards that climb walls in six colours, and three big herbivorous dinosaurs: a triceratops that charges, a brachiosaurus that eats the leaves of treetops and a parasaurolophus whose call drives monsters away.",
+  "description": "Adds chameleons that turn transparent and shoot their tongue, lizards that climb walls in six colours, big herbivorous dinosaurs — a triceratops that charges, a brachiosaurus that eats the leaves of treetops, a parasaurolophus whose call drives monsters away, a stegosaurus that bounces arrows and hurts whoever strikes it from behind, a therizinosaurus that shears sheep — and a pteranodon that fishes and brings the catch to the player.",
   "authors": [
     "Korus"
   ],

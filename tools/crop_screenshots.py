@@ -26,6 +26,13 @@ PICTURES = [
     ("brachiosaurus_eating", "dino_05_brachiosaurus_eating.png", 400, 45),
     ("triceratops_charge", "dino_06_triceratops_charge.png", 165, 105),
     ("parasaurolophus_call", "dino_07_parasaurolophus_call.png", 250, 90),
+    ("stegosaurus", "dino_09_stegosaurus.png", 240, 115),
+    ("therizinosaurus", "dino_10_therizinosaurus.png", 180, 85),
+    ("pteranodon_flight", "dino_12_pteranodon_flight.png", 200, 115),
+    ("pteranodon_catch", "dino_13_pteranodon_catch.png", 200, 105),
+    ("pteranodon_delivery", "dino_14_pteranodon_delivery.png", 280, 175),
+    ("stegosaurus_tail", "dino_15_stegosaurus_tail.png", 400, 155),
+    ("therizinosaurus_shearing", "dino_16_therizinosaurus_shearing.png", 210, 145),
 ]
 
 

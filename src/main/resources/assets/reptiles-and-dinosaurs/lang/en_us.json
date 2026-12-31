@@ -8,5 +8,11 @@
   "entity.reptiles-and-dinosaurs.parasaurolophus": "Parasaurolophus",
   "item.reptiles-and-dinosaurs.triceratops_spawn_egg": "Triceratops Spawn Egg",
   "item.reptiles-and-dinosaurs.brachiosaurus_spawn_egg": "Brachiosaurus Spawn Egg",
-  "item.reptiles-and-dinosaurs.parasaurolophus_spawn_egg": "Parasaurolophus Spawn Egg"
+  "item.reptiles-and-dinosaurs.parasaurolophus_spawn_egg": "Parasaurolophus Spawn Egg",
+  "entity.reptiles-and-dinosaurs.pteranodon": "Pteranodon",
+  "entity.reptiles-and-dinosaurs.stegosaurus": "Stegosaurus",
+  "entity.reptiles-and-dinosaurs.therizinosaurus": "Therizinosaurus",
+  "item.reptiles-and-dinosaurs.pteranodon_spawn_egg": "Pteranodon Spawn Egg",
+  "item.reptiles-and-dinosaurs.stegosaurus_spawn_egg": "Stegosaurus Spawn Egg",
+  "item.reptiles-and-dinosaurs.therizinosaurus_spawn_egg": "Therizinosaurus Spawn Egg"
 }

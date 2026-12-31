@@ -4,6 +4,9 @@ import dev.korus.reptilesanddinosaurs.entity.Chameleon;
 import dev.korus.reptilesanddinosaurs.entity.Lizard;
 import dev.korus.reptilesanddinosaurs.entity.dinosaur.Brachiosaurus;
 import dev.korus.reptilesanddinosaurs.entity.dinosaur.Parasaurolophus;
+import dev.korus.reptilesanddinosaurs.entity.dinosaur.Pteranodon;
+import dev.korus.reptilesanddinosaurs.entity.dinosaur.Stegosaurus;
+import dev.korus.reptilesanddinosaurs.entity.dinosaur.Therizinosaurus;
 import dev.korus.reptilesanddinosaurs.entity.dinosaur.Triceratops;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
@@ -61,6 +64,15 @@ public final class ReptilesAndDinosaursMod implements ModInitializer {
     private static final int BRACHIOSAURUS_SPAWN_WEIGHT = 1;
     private static final int BRACHIOSAURUS_SPAWN_MIN_GROUP = 1;
     private static final int BRACHIOSAURUS_SPAWN_MAX_GROUP = 1;
+    private static final int PTERANODON_SPAWN_WEIGHT = 3;
+    private static final int PTERANODON_SPAWN_MIN_GROUP = 1;
+    private static final int PTERANODON_SPAWN_MAX_GROUP = 2;
+    private static final int STEGOSAURUS_SPAWN_WEIGHT = 2;
+    private static final int STEGOSAURUS_SPAWN_MIN_GROUP = 1;
+    private static final int STEGOSAURUS_SPAWN_MAX_GROUP = 2;
+    private static final int THERIZINOSAURUS_SPAWN_WEIGHT = 2;
+    private static final int THERIZINOSAURUS_SPAWN_MIN_GROUP = 1;
+    private static final int THERIZINOSAURUS_SPAWN_MAX_GROUP = 2;
 
     private static final ResourceKey<EntityType<?>> CHAMELEON_KEY = ResourceKey.create(Registries.ENTITY_TYPE, legacyId("chameleon"));
     private static final ResourceKey<EntityType<?>> LIZARD_KEY = ResourceKey.create(Registries.ENTITY_TYPE, legacyId("lizard"));
@@ -72,6 +84,12 @@ public final class ReptilesAndDinosaursMod implements ModInitializer {
     private static final ResourceKey<Item> TRICERATOPS_SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, id("triceratops_spawn_egg"));
     private static final ResourceKey<Item> BRACHIOSAURUS_SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, id("brachiosaurus_spawn_egg"));
     private static final ResourceKey<Item> PARASAUROLOPHUS_SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, id("parasaurolophus_spawn_egg"));
+    private static final ResourceKey<EntityType<?>> PTERANODON_KEY = ResourceKey.create(Registries.ENTITY_TYPE, id("pteranodon"));
+    private static final ResourceKey<EntityType<?>> STEGOSAURUS_KEY = ResourceKey.create(Registries.ENTITY_TYPE, id("stegosaurus"));
+    private static final ResourceKey<EntityType<?>> THERIZINOSAURUS_KEY = ResourceKey.create(Registries.ENTITY_TYPE, id("therizinosaurus"));
+    private static final ResourceKey<Item> PTERANODON_SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, id("pteranodon_spawn_egg"));
+    private static final ResourceKey<Item> STEGOSAURUS_SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, id("stegosaurus_spawn_egg"));
+    private static final ResourceKey<Item> THERIZINOSAURUS_SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, id("therizinosaurus_spawn_egg"));
     private static final ResourceKey<CreativeModeTab> SPAWN_EGGS_TAB =
             ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.withDefaultNamespace("spawn_eggs"));
 
@@ -121,6 +139,32 @@ public final class ReptilesAndDinosaursMod implements ModInitializer {
                     .eyeHeight(2.6F)
                     .clientTrackingRange(10)
                     .build(PARASAUROLOPHUS_KEY));
+    // the pteranodon is a flyer: its body is smaller than a camel's, its wings are far wider than the hitbox
+    public static final EntityType<Pteranodon> PTERANODON = Registry.register(BuiltInRegistries.ENTITY_TYPE, PTERANODON_KEY,
+            FabricEntityType.Builder.createMob(Pteranodon::new, MobCategory.CREATURE, mob -> mob
+                            // like the chameleon, but it only settles near water: it lives on fish
+                            .spawnPlacement(SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Pteranodon::checkPteranodonSpawnRules)
+                            .defaultAttributes(Pteranodon::createAttributes))
+                    .sized(1.2F, 0.9F)
+                    .eyeHeight(0.6F)
+                    .clientTrackingRange(10)
+                    .build(PTERANODON_KEY));
+    public static final EntityType<Stegosaurus> STEGOSAURUS = Registry.register(BuiltInRegistries.ENTITY_TYPE, STEGOSAURUS_KEY,
+            FabricEntityType.Builder.createMob(Stegosaurus::new, MobCategory.CREATURE, mob -> mob
+                            .spawnPlacement(SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Chameleon::checkChameleonSpawnRules)
+                            .defaultAttributes(Stegosaurus::createAttributes))
+                    .sized(1.9F, 2.8F)
+                    .eyeHeight(2.0F)
+                    .clientTrackingRange(10)
+                    .build(STEGOSAURUS_KEY));
+    public static final EntityType<Therizinosaurus> THERIZINOSAURUS = Registry.register(BuiltInRegistries.ENTITY_TYPE, THERIZINOSAURUS_KEY,
+            FabricEntityType.Builder.createMob(Therizinosaurus::new, MobCategory.CREATURE, mob -> mob
+                            .spawnPlacement(SpawnPlacementTypes.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Chameleon::checkChameleonSpawnRules)
+                            .defaultAttributes(Therizinosaurus::createAttributes))
+                    .sized(1.8F, 3.4F)
+                    .eyeHeight(2.9F)
+                    .clientTrackingRange(10)
+                    .build(THERIZINOSAURUS_KEY));
 
     public static final Item CHAMELEON_SPAWN_EGG = Registry.register(BuiltInRegistries.ITEM, CHAMELEON_SPAWN_EGG_KEY,
             new SpawnEggItem(new Item.Properties().setId(CHAMELEON_SPAWN_EGG_KEY).spawnEgg(CHAMELEON)));
@@ -132,6 +176,12 @@ public final class ReptilesAndDinosaursMod implements ModInitializer {
             new SpawnEggItem(new Item.Properties().setId(BRACHIOSAURUS_SPAWN_EGG_KEY).spawnEgg(BRACHIOSAURUS)));
     public static final Item PARASAUROLOPHUS_SPAWN_EGG = Registry.register(BuiltInRegistries.ITEM, PARASAUROLOPHUS_SPAWN_EGG_KEY,
             new SpawnEggItem(new Item.Properties().setId(PARASAUROLOPHUS_SPAWN_EGG_KEY).spawnEgg(PARASAUROLOPHUS)));
+    public static final Item PTERANODON_SPAWN_EGG = Registry.register(BuiltInRegistries.ITEM, PTERANODON_SPAWN_EGG_KEY,
+            new SpawnEggItem(new Item.Properties().setId(PTERANODON_SPAWN_EGG_KEY).spawnEgg(PTERANODON)));
+    public static final Item STEGOSAURUS_SPAWN_EGG = Registry.register(BuiltInRegistries.ITEM, STEGOSAURUS_SPAWN_EGG_KEY,
+            new SpawnEggItem(new Item.Properties().setId(STEGOSAURUS_SPAWN_EGG_KEY).spawnEgg(STEGOSAURUS)));
+    public static final Item THERIZINOSAURUS_SPAWN_EGG = Registry.register(BuiltInRegistries.ITEM, THERIZINOSAURUS_SPAWN_EGG_KEY,
+            new SpawnEggItem(new Item.Properties().setId(THERIZINOSAURUS_SPAWN_EGG_KEY).spawnEgg(THERIZINOSAURUS)));
 
     public static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath(MOD_ID, path);
@@ -156,6 +206,14 @@ public final class ReptilesAndDinosaursMod implements ModInitializer {
                 TRICERATOPS, TRICERATOPS_SPAWN_WEIGHT, TRICERATOPS_SPAWN_MIN_GROUP, TRICERATOPS_SPAWN_MAX_GROUP);
         BiomeModifications.addSpawn(OPEN_BIOMES, MobCategory.CREATURE,
                 BRACHIOSAURUS, BRACHIOSAURUS_SPAWN_WEIGHT, BRACHIOSAURUS_SPAWN_MIN_GROUP, BRACHIOSAURUS_SPAWN_MAX_GROUP);
+        // The pteranodon gets around everywhere there is water (its spawn rule asks for it), so does the therizinosaurus;
+        // the stegosaurus needs open country like the other heavy ones.
+        BiomeModifications.addSpawn(BiomeSelectors.foundInOverworld(), MobCategory.CREATURE,
+                PTERANODON, PTERANODON_SPAWN_WEIGHT, PTERANODON_SPAWN_MIN_GROUP, PTERANODON_SPAWN_MAX_GROUP);
+        BiomeModifications.addSpawn(OPEN_BIOMES, MobCategory.CREATURE,
+                STEGOSAURUS, STEGOSAURUS_SPAWN_WEIGHT, STEGOSAURUS_SPAWN_MIN_GROUP, STEGOSAURUS_SPAWN_MAX_GROUP);
+        BiomeModifications.addSpawn(BiomeSelectors.foundInOverworld(), MobCategory.CREATURE,
+                THERIZINOSAURUS, THERIZINOSAURUS_SPAWN_WEIGHT, THERIZINOSAURUS_SPAWN_MIN_GROUP, THERIZINOSAURUS_SPAWN_MAX_GROUP);
 
         CreativeModeTabEvents.modifyOutputEvent(SPAWN_EGGS_TAB).register(output -> {
             output.accept(new ItemStack(CHAMELEON_SPAWN_EGG));
@@ -163,6 +221,9 @@ public final class ReptilesAndDinosaursMod implements ModInitializer {
             output.accept(new ItemStack(TRICERATOPS_SPAWN_EGG));
             output.accept(new ItemStack(BRACHIOSAURUS_SPAWN_EGG));
             output.accept(new ItemStack(PARASAUROLOPHUS_SPAWN_EGG));
+            output.accept(new ItemStack(PTERANODON_SPAWN_EGG));
+            output.accept(new ItemStack(STEGOSAURUS_SPAWN_EGG));
+            output.accept(new ItemStack(THERIZINOSAURUS_SPAWN_EGG));
         });
 
         LOGGER.info("Reptiles and Dinosaurs initialised");
