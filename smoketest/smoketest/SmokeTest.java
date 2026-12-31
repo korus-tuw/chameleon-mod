@@ -3,6 +3,9 @@ package smoketest;
 import dev.korus.reptilesanddinosaurs.ReptilesAndDinosaursMod;
 import dev.korus.reptilesanddinosaurs.entity.Chameleon;
 import dev.korus.reptilesanddinosaurs.entity.Lizard;
+import dev.korus.reptilesanddinosaurs.entity.dinosaur.Brachiosaurus;
+import dev.korus.reptilesanddinosaurs.entity.dinosaur.Parasaurolophus;
+import dev.korus.reptilesanddinosaurs.entity.dinosaur.Triceratops;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -10,11 +13,15 @@ import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
@@ -23,20 +30,32 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.projectile.arrow.Arrow;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -45,8 +64,10 @@ import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -62,7 +83,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * Checks the Chameleon mod inside a running dev client and takes screenshots; only active with
+ * Checks the Reptiles and Dinosaurs mod inside a running dev client and takes screenshots; only active with
  * {@code -Dreptiles-and-dinosaurs.smoketest=true}. Not part of the mod.
  * <p>
  * A normal creative world with a fixed seed is created (a flat one would not show whether all biomes get the
@@ -70,7 +91,9 @@ import java.util.TreeSet;
  * so that the scripted part does not depend on the terrain, and the animals are placed there: the spawn rules,
  * the opacity when a player comes close, after an interaction, feeding with the wrong and the right food, the baby,
  * the spawn egg, the camouflage after being hurt and the tongue flicks of the chameleons are checked one after
- * another, then the colours, the climbing and the spawn egg of the lizards. Everything that needs the server
+ * another, then the colours, the climbing and the spawn egg of the lizards, then the three dinosaurs: their size,
+ * the leaves the brachiosaurus eats, the charge of the triceratops, the call of the parasaurolophus and their spawn
+ * eggs, and finally that the ids of the time before the rename still load. Everything that needs the server
  * runs in jobs on the server thread; their results are read a few ticks later.
  */
 public final class SmokeTest {
@@ -78,7 +101,7 @@ public final class SmokeTest {
     private static final long MAX_MILLIS = 10 * 60 * 1000L;
     private static final String WORLD = "reptiles-smoketest";
     private static final float EPSILON = 0.03F;
-    /** The platform lies from -16 to 15 in x and z; the chameleons stand towards negative z. */
+    /** The platform lies from -16 to 47 in x and from -16 to 15 in z; the chameleons stand towards negative z. */
     private static final int PLATFORM_Y = 200;
     private static final int GROUND_Y = PLATFORM_Y + 1;
     private static final double SPAWN_X = 0.5;
@@ -87,15 +110,31 @@ public final class SmokeTest {
     private static final float YAW_NORTH = 180.0F;
     /** Looking south, towards the lizards. */
     private static final float YAW_SOUTH = 0.0F;
-    private static final AABB PLATFORM = new AABB(-24, PLATFORM_Y - 2, -24, 24, PLATFORM_Y + 30, 24);
+    /** Looking east, towards the dinosaurs. */
+    private static final float YAW_EAST = -90.0F;
+    /** Looking west. */
+    private static final float YAW_WEST = 90.0F;
+    private static final AABB PLATFORM = new AABB(-24, PLATFORM_Y - 2, -24, 64, PLATFORM_Y + 30, 24);
     /** Where the spawn egg is used and counted. */
     private static final Vec3 EGG_TARGET = new Vec3(5.5, GROUND_Y, -4.5);
     /** The lizards live in the south-west of the platform; the climbing wall stands at x = WALL_X. */
     private static final int WALL_X = -10;
     private static final Vec3 LIZARD_EGG_TARGET = new Vec3(-10.5, GROUND_Y, 6.5);
     private static final int[] LIZARD_ROWS = {8, 9};
+    /** The dinosaurs live in the east of the platform, from x = 18 on. The tree of the brachiosaurus stands around LEAF_LOG. */
+    private static final BlockPos LEAF_LOG = new BlockPos(30, PLATFORM_Y, -15);
+    private static final BlockPos LEAVES_MIN = new BlockPos(29, GROUND_Y + 3, -16);
+    private static final BlockPos LEAVES_MAX = new BlockPos(31, GROUND_Y + 5, -14);
+    /** A leaf far away from every dinosaur: it must stay. */
+    private static final BlockPos CONTROL_LEAF = new BlockPos(42, GROUND_Y + 4, -13);
+    private static final EntityType<?>[] DINOSAURS = {ReptilesAndDinosaursMod.TRICERATOPS, ReptilesAndDinosaursMod.BRACHIOSAURUS, ReptilesAndDinosaursMod.PARASAUROLOPHUS};
+    private static final Item[] DINOSAUR_EGGS = {ReptilesAndDinosaursMod.TRICERATOPS_SPAWN_EGG, ReptilesAndDinosaursMod.BRACHIOSAURUS_SPAWN_EGG, ReptilesAndDinosaursMod.PARASAUROLOPHUS_SPAWN_EGG};
+    /** Where the dinosaurs stand in a row (x and z): the triceratops, the brachiosaurus, the parasaurolophus; for the
+     *  single photos the other two wait in the north-west corner of the platform, which no camera sees. */
+    private static final double[][] DINOSAUR_ROW = {{24.0, -8.0}, {30.0, -8.0}, {36.0, -8.0}};
+    private static final double[][] DINOSAUR_CORNER = {{-14.0, -14.0}, {-9.0, -14.0}, {-14.0, -9.0}};
     /** Steps that run again every tick until they are done; they log only when something happens. */
-    private static final Set<Integer> REPEATING_STEPS = Set.of(4, 11, 30, 36, 37);
+    private static final Set<Integer> REPEATING_STEPS = Set.of(4, 11, 30, 36, 37, 43, 45, 49, 51, 52, 54);
 
     private static int ticks;
     private static long startMillis;
@@ -114,19 +153,50 @@ public final class SmokeTest {
     private static int idE;
     private static int breedPolls;
     private static int interactionTick;
-    private static int beforeEgg;
+    /** The ids of the chameleons near the egg spot before the egg is used: the one with a new id is what the egg added. */
+    private static Set<Integer> beforeEgg;
     private static final int[] lizardIds = new int[12];
     private static int climberId;
     private static long climbStartMillis;
     private static double climbMaxY;
     private static boolean climbShot;
-    private static int beforeLizards;
+    private static Set<Integer> beforeLizards;
     private static float tongueMax;
     private static boolean tongueShot;
     private static long tongueStartMillis;
     private static float spontaneousMax;
     /** Since when a step waits for a state of the client. */
     private static long clientWaitStartMillis;
+    /** The dinosaurs in the order of {@link #DINOSAURS}. */
+    private static final int[] dinosaurIds = new int[3];
+    /** What the client last saw of every dinosaur (health, death time, pose), for the log. */
+    private static final String[] clientView = new String[3];
+    private static int leavesBefore;
+    /** Since when the current dinosaur scene runs, and whether its screenshot was taken. */
+    private static long dinoStartMillis;
+    private static boolean dinoShotTaken;
+    private static volatile boolean dinoShotReady;
+    /** The cow the triceratops charges at. */
+    private static int victimId;
+    private static float victimHealthBefore;
+    private static double victimFastest;
+    /** The health of the triceratops when it was looked at last: the scenes after the charge must not hurt it. */
+    private static float triceratopsHealth;
+    private static Vec3 victimStart;
+    private static boolean victimTargeted;
+    /** The zombie the parasaurolophus drives away, and the arrow that bounces off it. */
+    private static int zombieId;
+    private static double zombieDistanceBefore;
+    private static double zombieDistanceFurthest;
+    private static int arrowId;
+    private static int arrowTicks;
+    /** How far south the arrow got: the closest it came to the parasaurolophus from the north. */
+    private static double arrowClosestZ;
+    /** The spawn eggs of the dinosaurs are tried one after the other: index, phase 0 = use it, 1 = count. */
+    private static int eggIndex;
+    private static int eggPhase;
+    private static Set<Integer> idsBeforeEgg;
+    private static Vec3 eggTarget;
 
     private SmokeTest() {
     }
@@ -194,6 +264,16 @@ public final class SmokeTest {
         MinecraftServer server = mc.getSingleplayerServer();
         if (!REPEATING_STEPS.contains(step)) {
             LOGGER.info("[test] step {} at {}", step, player.blockPosition());
+        }
+        // how the client sees the dinosaurs; a change is worth a line (the server view is in the steps themselves)
+        for (int i = 0; i < DINOSAURS.length; i++) {
+            if (level.getEntity(dinosaurIds[i]) instanceof LivingEntity seen) {
+                String view = seen.getHealth() + " health, death time " + seen.deathTime + ", pose " + seen.getPose();
+                if (!view.equals(clientView[i])) {
+                    LOGGER.info("[test] at step {} the client sees the {}: {}", step, EntityType.getKey(DINOSAURS[i]).getPath(), view);
+                    clientView[i] = view;
+                }
+            }
         }
         switch (step) {
             case 0 -> {
@@ -332,6 +412,9 @@ public final class SmokeTest {
                 step = 12;
             }
             case 12 -> {
+                // the natural spawning was checked in the steps before; from now on nothing may appear by itself,
+                // so that the later scenes stay tidy
+                onServer(server, s -> command(s, "gamerule doMobSpawning false"));
                 give(mc, 0, new ItemStack(Items.COD));
                 give(mc, 1, new ItemStack(Items.APPLE, 2));
                 give(mc, 2, new ItemStack(ReptilesAndDinosaursMod.CHAMELEON_SPAWN_EGG));
@@ -416,7 +499,7 @@ public final class SmokeTest {
                 step = 20;
             }
             case 20 -> {
-                onServer(server, s -> beforeEgg = chameleonsNear(s.overworld(), EGG_TARGET));
+                onServer(server, s -> beforeEgg = idsNear(s.overworld(), ReptilesAndDinosaursMod.CHAMELEON, EGG_TARGET, 36.0));
                 pause(server, 40);
                 step = 21;
             }
@@ -432,18 +515,14 @@ public final class SmokeTest {
             }
             case 22 -> {
                 onServer(server, s -> {
+                    // the animal with an id that was not there before is what the egg added; counting would be
+                    // fooled by the chameleons that walk into or out of the circle meanwhile
+                    Chameleon newcomer = (Chameleon) newcomer(s.overworld(), ReptilesAndDinosaursMod.CHAMELEON, EGG_TARGET, 36.0, beforeEgg);
                     int after = chameleonsNear(s.overworld(), EGG_TARGET);
-                    check(after == beforeEgg + 1, "the spawn egg did not add exactly one chameleon: " + beforeEgg + " before, " + after + " after");
-                    double best = Double.MAX_VALUE;
-                    for (Chameleon chameleon : chameleons(s.overworld())) {
-                        double distance = chameleon.position().distanceToSqr(EGG_TARGET);
-                        if (distance < best) {
-                            best = distance;
-                            idE = chameleon.getId();
-                        }
-                    }
-                    check(best < 4.0, "no chameleon appeared on the block where the spawn egg was used");
-                    serverResult = "one chameleon appeared on the clicked block (" + beforeEgg + " before, " + after + " after)";
+                    check(newcomer != null, "the spawn egg did not add a chameleon near the clicked block: " + beforeEgg.size() + " there before, " + after + " after");
+                    check(newcomer.position().distanceToSqr(EGG_TARGET) < 4.0, "no chameleon appeared on the block where the spawn egg was used");
+                    idE = newcomer.getId();
+                    serverResult = "one chameleon appeared on the clicked block (" + beforeEgg.size() + " near before, " + after + " after)";
                 });
                 pause(server, 5);
                 step = 23;
@@ -563,7 +642,7 @@ public final class SmokeTest {
                 step = 32;
             }
             case 32 -> {
-                onServer(server, s -> beforeLizards = lizardsNear(s.overworld(), LIZARD_EGG_TARGET));
+                onServer(server, s -> beforeLizards = idsNear(s.overworld(), ReptilesAndDinosaursMod.LIZARD, LIZARD_EGG_TARGET, 36.0));
                 give(mc, 2, new ItemStack(ReptilesAndDinosaursMod.LIZARD_SPAWN_EGG));
                 select(mc, 2);
                 pause(server, 15);
@@ -579,19 +658,11 @@ public final class SmokeTest {
             }
             case 34 -> {
                 onServer(server, s -> {
+                    Lizard newcomer = (Lizard) newcomer(s.overworld(), ReptilesAndDinosaursMod.LIZARD, LIZARD_EGG_TARGET, 36.0, beforeLizards);
                     int after = lizardsNear(s.overworld(), LIZARD_EGG_TARGET);
-                    check(after == beforeLizards + 1, "the lizard spawn egg did not add exactly one lizard: " + beforeLizards + " before, " + after + " after");
-                    Lizard nearest = null;
-                    double best = Double.MAX_VALUE;
-                    for (Lizard lizard : lizards(s.overworld())) {
-                        double distance = lizard.position().distanceToSqr(LIZARD_EGG_TARGET);
-                        if (distance < best) {
-                            best = distance;
-                            nearest = lizard;
-                        }
-                    }
-                    check(best < 4.0 && nearest.getVariant() >= 0, "no lizard with a colour appeared where the spawn egg was used");
-                    serverResult = "one " + Lizard.VARIANTS.get(nearest.getVariant()) + " lizard appeared on the clicked block (" + beforeLizards + " before, " + after + " after)";
+                    check(newcomer != null, "the lizard spawn egg did not add a lizard near the clicked block: " + beforeLizards.size() + " there before, " + after + " after");
+                    check(newcomer.position().distanceToSqr(LIZARD_EGG_TARGET) < 4.0 && newcomer.getVariant() >= 0, "no lizard with a colour appeared where the spawn egg was used");
+                    serverResult = "one " + Lizard.VARIANTS.get(newcomer.getVariant()) + " lizard appeared on the clicked block (" + beforeLizards.size() + " near before, " + after + " after)";
                 });
                 pause(server, 5);
                 step = 35;
@@ -647,12 +718,443 @@ public final class SmokeTest {
                 pause(server, 20);
                 step = 38;
             }
+            // ---------- dinosaurs ----------
             case 38 -> {
+                select(mc, 3);
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    // the triceratops looks to the south-east, the two others to the east: the photos show a
+                    // three-quarter view of the first one and the profiles of the others
+                    float[] yaws = {YAW_EAST + 45.0F, YAW_EAST, YAW_EAST};
+                    for (int i = 0; i < DINOSAURS.length; i++) {
+                        dinosaurIds[i] = spawnDinosaur(overworld, DINOSAURS[i], DINOSAUR_ROW[i][0], GROUND_Y, DINOSAUR_ROW[i][1], yaws[i]).getId();
+                    }
+                    // for the photo of the triceratops the other two wait in the corner, out of the picture
+                    place(overworld.getEntity(dinosaurIds[1]), DINOSAUR_CORNER[1][0], GROUND_Y, DINOSAUR_CORNER[1][1], YAW_EAST);
+                    place(overworld.getEntity(dinosaurIds[2]), DINOSAUR_CORNER[2][0], GROUND_Y, DINOSAUR_CORNER[2][1], YAW_EAST);
+                    teleport(s, 24.0, GROUND_Y, -4.0);
+                    serverResult = "";
+                });
+                // the dinosaur photos are taken without the hud, as with F1
+                mc.options.hideGui = true;
+                lookToward(mc, new Vec3(24.0, GROUND_Y + 1.62, -4.0), new Vec3(24.0, GROUND_Y + 1.3, -8.0));
+                pause(server, 25);
+                step = 39;
+            }
+            case 39 -> {
+                check(level.getEntity(dinosaurIds[0]) instanceof Triceratops, "the client did not receive the triceratops");
+                check(level.getEntity(dinosaurIds[1]) instanceof Brachiosaurus, "the client did not receive the brachiosaurus");
+                check(level.getEntity(dinosaurIds[2]) instanceof Parasaurolophus, "the client did not receive the parasaurolophus");
+                for (int i = 0; i < DINOSAURS.length; i++) {
+                    check(I18n.exists(DINOSAURS[i].getDescriptionId()), "no name for " + DINOSAURS[i].getDescriptionId());
+                    check(I18n.exists(DINOSAUR_EGGS[i].getDescriptionId()), "no name for " + DINOSAUR_EGGS[i].getDescriptionId());
+                }
+                screenshot(mc, "dino_01_triceratops.png");
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    serverResult = describeDinosaurSizes();
+                    // the brachiosaurus alone comes into the picture
+                    place(overworld.getEntity(dinosaurIds[0]), DINOSAUR_CORNER[0][0], GROUND_Y, DINOSAUR_CORNER[0][1], YAW_EAST);
+                    place(overworld.getEntity(dinosaurIds[1]), DINOSAUR_ROW[1][0], GROUND_Y, DINOSAUR_ROW[1][1], YAW_EAST);
+                    teleport(s, 31.0, GROUND_Y, -1.5);
+                });
+                mc.options.hideGui = true;
+                lookToward(mc, new Vec3(31.0, GROUND_Y + 1.62, -1.5), new Vec3(30.0, GROUND_Y + 2.0, -8.0));
+                pause(server, 12);
+                step = 40;
+            }
+            case 40 -> {
+                LOGGER.info("[test] dinosaurs: {}", serverResult);
+                screenshot(mc, "dino_02_brachiosaurus.png");
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    // the parasaurolophus alone
+                    place(overworld.getEntity(dinosaurIds[1]), DINOSAUR_CORNER[1][0], GROUND_Y, DINOSAUR_CORNER[1][1], YAW_EAST);
+                    place(overworld.getEntity(dinosaurIds[2]), DINOSAUR_ROW[2][0], GROUND_Y, DINOSAUR_ROW[2][1], YAW_EAST);
+                    teleport(s, 37.5, GROUND_Y, -3.0);
+                });
+                mc.options.hideGui = true;
+                lookToward(mc, new Vec3(37.5, GROUND_Y + 1.62, -3.0), new Vec3(36.0, GROUND_Y + 1.3, -8.0));
+                pause(server, 12);
+                step = 41;
+            }
+            case 41 -> {
+                screenshot(mc, "dino_03_parasaurolophus.png");
+                // all three in a row: the parasaurolophus looks to the west, so that its tail does not cover the brachiosaurus
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    place(overworld.getEntity(dinosaurIds[0]), DINOSAUR_ROW[0][0], GROUND_Y, DINOSAUR_ROW[0][1], YAW_EAST + 45.0F);
+                    place(overworld.getEntity(dinosaurIds[1]), DINOSAUR_ROW[1][0], GROUND_Y, DINOSAUR_ROW[1][1], YAW_EAST);
+                    place(overworld.getEntity(dinosaurIds[2]), DINOSAUR_ROW[2][0], GROUND_Y, DINOSAUR_ROW[2][1], YAW_WEST);
+                    teleport(s, 30.5, GROUND_Y, -1.0);
+                });
+                mc.options.hideGui = true;
+                lookToward(mc, new Vec3(30.5, GROUND_Y + 1.62, -1.0), new Vec3(30.0, GROUND_Y + 2.2, -8.0));
+                pause(server, 12);
+                step = 42;
+            }
+            case 42 -> {
+                screenshot(mc, "dino_04_all.png");
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    // the parasaurolophus looks east again
+                    place(overworld.getEntity(dinosaurIds[2]), DINOSAUR_ROW[2][0], GROUND_Y, DINOSAUR_ROW[2][1], YAW_EAST);
+                    // a small tree north of the brachiosaurus, too far away to reach from where it stands
+                    for (int y = GROUND_Y; y <= GROUND_Y + 4; y++) {
+                        overworld.setBlock(new BlockPos(LEAF_LOG.getX(), y, LEAF_LOG.getZ()), Blocks.OAK_LOG.defaultBlockState(), 3);
+                    }
+                    for (BlockPos pos : BlockPos.betweenClosed(LEAVES_MIN, LEAVES_MAX)) {
+                        overworld.setBlock(pos, Blocks.OAK_LEAVES.defaultBlockState(), 3);
+                    }
+                    overworld.setBlock(CONTROL_LEAF, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true), 3);
+                    leavesBefore = countLeaves(overworld);
+                    check(leavesBefore >= 20, "the tree for the brachiosaurus is missing: " + leavesBefore + " leaves");
+                    dinoStartMillis = System.currentTimeMillis();
+                    dinoShotTaken = false;
+                    dinoShotReady = false;
+                    // south-west of where the brachiosaurus walks up to its tree: the tree behind it, nothing else
+                    teleport(s, 26.5, GROUND_Y, -6.0);
+                });
+                mc.options.hideGui = true;
+                lookToward(mc, new Vec3(26.5, GROUND_Y + 1.62, -6.0), new Vec3(30.0, GROUND_Y + 2.0, -11.0));
+                serverResult = "";
+                step = 43;
+            }
+            case 43 -> {
+                // every tick: the brachiosaurus walks up to the tree and eats; the picture is taken once its body has
+                // turned to the leaf (or, if that was missed, as soon as the leaf is eaten)
+                if ((dinoShotReady || serverResult.startsWith("eaten")) && !dinoShotTaken) {
+                    dinoShotTaken = true;
+                    screenshot(mc, "dino_05_brachiosaurus_eating.png");
+                }
+                if (serverResult.startsWith("eaten")) {
+                    step = 44;
+                    return;
+                }
+                check(System.currentTimeMillis() - dinoStartMillis < 40_000L, "the brachiosaurus did not eat a leaf within 40 seconds: " + serverResult);
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    Brachiosaurus brachiosaurus = (Brachiosaurus) overworld.getEntity(dinosaurIds[1]);
+                    int leaves = countLeaves(overworld);
+                    dinoShotReady = brachiosaurus.isBiting() && brachiosaurus.getBiteTicks() <= Brachiosaurus.BITE_TICKS - 20;
+                    serverResult = (brachiosaurus.isBiting() ? "biting" : "not biting") + ", " + leaves + " of " + leavesBefore + " leaves left, at " + brachiosaurus.blockPosition();
+                    if (leaves < leavesBefore) {
+                        serverResult = "eaten a leaf after " + (System.currentTimeMillis() - dinoStartMillis) + " ms, " + leaves + " of " + leavesBefore + " left";
+                    }
+                });
+            }
+            case 44 -> {
+                LOGGER.info("[test] brachiosaurus: {}", serverResult);
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    check(overworld.getBlockState(CONTROL_LEAF).is(Blocks.OAK_LEAVES), "the leaf far away from every dinosaur disappeared too");
+                    // the rest of the tree goes away, so that nothing distracts from the scenes that follow
+                    for (BlockPos pos : BlockPos.betweenClosed(LEAVES_MIN, LEAVES_MAX)) {
+                        overworld.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                    }
+                    overworld.setBlock(CONTROL_LEAF, Blocks.AIR.defaultBlockState(), 3);
+                    // the brachiosaurus would stand in the way of the scenes that follow: it goes back to the corner
+                    place(overworld.getEntity(dinosaurIds[1]), DINOSAUR_CORNER[1][0], GROUND_Y, DINOSAUR_CORNER[1][1], YAW_EAST);
+                    // the victim: a cow that never walks by itself, six blocks south of the triceratops
+                    Cow cow = EntityType.COW.create(overworld, EntitySpawnReason.COMMAND);
+                    check(cow != null, "the cow for the triceratops could not be created");
+                    cow.snapTo(24.0, GROUND_Y, -2.0, 0.0F, 0.0F);
+                    cow.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0);
+                    cow.setHealth(200.0F);
+                    clearGoals(cow);
+                    overworld.addFreshEntity(cow);
+                    victimId = cow.getId();
+                    victimHealthBefore = cow.getHealth();
+                    victimStart = cow.position();
+                    victimFastest = 0.0;
+                    victimTargeted = false;
+                    dinoShotTaken = false;
+                    Triceratops triceratops = (Triceratops) overworld.getEntity(dinosaurIds[0]);
+                    check(triceratops.hurtServer(overworld, overworld.damageSources().mobAttack(cow), 1.0F), "the triceratops could not be hurt");
+                    dinoStartMillis = System.currentTimeMillis();
+                    dinoShotReady = false;
+                    teleport(s, 19.5, GROUND_Y, -5.0);
+                });
+                mc.options.hideGui = true;
+                look(mc, YAW_EAST, 12.0F);
+                serverResult = "";
+                step = 45;
+            }
+            case 45 -> {
+                // every tick: the triceratops turns at the cow, runs and hits it
+                // the picture is taken in the run, when the red flash of the hit it took itself is over
+                if (dinoShotReady && !dinoShotTaken) {
+                    dinoShotTaken = true;
+                    screenshot(mc, "dino_06_triceratops_charge.png");
+                }
+                if (serverResult.startsWith("hit")) {
+                    step = 46;
+                    return;
+                }
+                check(System.currentTimeMillis() - dinoStartMillis < 12_000L, "the triceratops did not reach the cow that hurt it within 12 seconds: " + serverResult);
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    Triceratops triceratops = (Triceratops) overworld.getEntity(dinosaurIds[0]);
+                    Cow cow = (Cow) overworld.getEntity(victimId);
+                    LivingEntity target = triceratops.getTarget();
+                    if (target == cow) {
+                        victimTargeted = true;
+                        dinoShotReady = triceratops.distanceTo(cow) <= 4.5;
+                    }
+                    victimFastest = Math.max(victimFastest, cow.getDeltaMovement().horizontalDistance());
+                    serverResult = (target == cow ? "charging" : "looking for the cow") + " at " + triceratops.blockPosition()
+                            + ", " + String.format(java.util.Locale.ROOT, "%.1f", triceratops.distanceTo(cow)) + " blocks from the cow, cow health " + cow.getHealth();
+                    if (cow.getHealth() < victimHealthBefore) {
+                        serverResult = "hit: the cow's health went from " + victimHealthBefore + " to " + cow.getHealth();
+                    }
+                });
+            }
+            case 46 -> {
+                // the cow flies and lands in the meantime
+                pause(server, 30);
+                step = 47;
+            }
+            case 47 -> {
+                LOGGER.info("[test] triceratops: {}", serverResult);
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    Cow cow = (Cow) overworld.getEntity(victimId);
+                    double landed = cow.position().distanceTo(victimStart);
+                    check(victimTargeted, "the triceratops never took the cow that hurt it for its target");
+                    check(cow.getHealth() <= victimHealthBefore - Triceratops.CHARGE_DAMAGE, "a hit of the charge did not take " + Triceratops.CHARGE_DAMAGE + " health from the cow: " + cow.getHealth());
+                    // the game applies the friction of the ground in the very tick of the hit, so a little over a block per tick is what remains of the throw
+                    check(victimFastest >= 1.0, "the charge did not throw the cow, at most " + victimFastest + " blocks per tick");
+                    check(landed >= 2.5, "the cow landed only " + landed + " blocks from where it stood");
+                    LOGGER.info("[test] triceratops: the cow flew off at {} blocks per tick after the hit and landed {} blocks away",
+                            String.format(java.util.Locale.ROOT, "%.2f", victimFastest), String.format(java.util.Locale.ROOT, "%.1f", landed));
+                    // the triceratops forgets the cow when it is gone; it waits in the corner, away from the places where
+                    // the eggs are used later
+                    cow.discard();
+                    place(overworld.getEntity(dinosaurIds[0]), DINOSAUR_CORNER[0][0], GROUND_Y, DINOSAUR_CORNER[0][1], YAW_EAST);
+                });
+                // west of the parasaurolophus: the calling dinosaur on the right, the zombie that it throws away on the left
+                teleport(mc, server, 30.5, GROUND_Y, -5.5, YAW_EAST, 12.0F);
+                mc.options.hideGui = true;
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    // monsters only exist outside peaceful
+                    command(s, "difficulty normal");
+                    Zombie zombie = EntityType.ZOMBIE.create(overworld, EntitySpawnReason.COMMAND);
+                    check(zombie != null, "the zombie for the parasaurolophus could not be created");
+                    zombie.snapTo(36.5, GROUND_Y, -2.5, 0.0F, 0.0F);
+                    // with a helmet on it does not burn in the sun
+                    zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+                    clearGoals(zombie);
+                    overworld.addFreshEntity(zombie);
+                    zombieId = zombie.getId();
+                    Parasaurolophus parasaurolophus = (Parasaurolophus) overworld.getEntity(dinosaurIds[2]);
+                    // it looks to the west, towards the camera: the raised head of the call is seen from the front
+                    place(parasaurolophus, DINOSAUR_ROW[2][0], GROUND_Y, DINOSAUR_ROW[2][1], YAW_WEST);
+                    zombieDistanceBefore = zombie.distanceTo(parasaurolophus);
+                    zombieDistanceFurthest = zombieDistanceBefore;
+                    dinoShotTaken = false;
+                    dinoShotReady = false;
+                    dinoStartMillis = System.currentTimeMillis();
+                    LivingEntity triceratops = (LivingEntity) overworld.getEntity(dinosaurIds[0]);
+                    triceratopsHealth = triceratops.getHealth();
+                    LOGGER.info("[test] after the charge the triceratops waits at {} with {} health, on the ground {}", triceratops.blockPosition(), triceratopsHealth, triceratops.onGround());
+                });
+                serverResult = "";
+                step = 48;
+            }
+            case 48 -> {
+                pause(server, 5);
+                step = 49;
+            }
+            case 49 -> {
+                // every tick: the parasaurolophus notices the zombie, calls, and the zombie flies back
+                // the picture is taken while it calls, even if the zombie is already flying
+                if (dinoShotReady && !dinoShotTaken) {
+                    dinoShotTaken = true;
+                    screenshot(mc, "dino_07_parasaurolophus_call.png");
+                }
+                if (serverResult.startsWith("pushed") && dinoShotTaken) {
+                    step = 50;
+                    return;
+                }
+                check(System.currentTimeMillis() - dinoStartMillis < 8_000L, "the parasaurolophus did not drive the zombie away within 8 seconds: " + serverResult);
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    Parasaurolophus parasaurolophus = (Parasaurolophus) overworld.getEntity(dinosaurIds[2]);
+                    Entity zombie = overworld.getEntity(zombieId);
+                    check(zombie != null && zombie.isAlive(), "the zombie is gone before the call");
+                    LivingEntity triceratops = (LivingEntity) overworld.getEntity(dinosaurIds[0]);
+                    if (triceratops == null || triceratops.getHealth() != triceratopsHealth) {
+                        LOGGER.info("[test] the triceratops after the charge: {}", triceratops == null ? "gone" : "health " + triceratopsHealth + " -> " + triceratops.getHealth()
+                                + " at " + triceratops.blockPosition() + ", y " + triceratops.getY() + ", last damage " + triceratops.getLastDamageSource());
+                        if (triceratops != null) {
+                            triceratopsHealth = triceratops.getHealth();
+                        }
+                    }
+                    double distance = zombie.distanceTo(parasaurolophus);
+                    zombieDistanceFurthest = Math.max(zombieDistanceFurthest, distance);
+                    serverResult = (parasaurolophus.isCalling() ? "calling" : "silent") + ", zombie " + String.format(java.util.Locale.ROOT, "%.1f", distance) + " blocks away";
+                    dinoShotReady = parasaurolophus.isCalling();
+                    if (distance >= zombieDistanceBefore + 2.0) {
+                        dinoShotReady = true;
+                        serverResult = "pushed: the zombie went from " + String.format(java.util.Locale.ROOT, "%.1f", zombieDistanceBefore) + " to "
+                                + String.format(java.util.Locale.ROOT, "%.1f", distance) + " blocks away in " + (System.currentTimeMillis() - dinoStartMillis)
+                                + " ms, thrown at " + String.format(java.util.Locale.ROOT, "%.2f", zombie.getDeltaMovement().horizontalDistance()) + " blocks per tick";
+                    }
+                });
+            }
+            case 50 -> {
+                LOGGER.info("[test] parasaurolophus: {}", serverResult);
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    Entity zombie = overworld.getEntity(zombieId);
+                    if (zombie != null) {
+                        zombie.discard();
+                    }
+                    command(s, "difficulty peaceful");
+                    dinoStartMillis = System.currentTimeMillis();
+                });
+                serverResult = "";
+                step = 51;
+            }
+            case 51 -> {
+                // every tick: waits until the call has cooled down, then a right click asks for a call and an arrow flies at it
+                if (serverResult.equals("ready")) {
+                    onServer(server, s -> {
+                        ServerLevel overworld = s.overworld();
+                        Parasaurolophus parasaurolophus = (Parasaurolophus) overworld.getEntity(dinosaurIds[2]);
+                        parasaurolophus.mobInteract(player(s), InteractionHand.MAIN_HAND);
+                        check(parasaurolophus.isCalling(), "a right click did not make the parasaurolophus call");
+                        // an arrow from the north, straight at its body
+                        Arrow arrow = new Arrow(overworld, 36.5, GROUND_Y + 2.0, -18.0, new ItemStack(Items.ARROW), null);
+                        arrow.setDeltaMovement(0.0, 0.0, 1.5);
+                        overworld.addFreshEntity(arrow);
+                        arrowId = arrow.getId();
+                        arrowTicks = 0;
+                        arrowClosestZ = -Double.MAX_VALUE;
+                    });
+                    serverResult = "shot";
+                    step = 52;
+                    return;
+                }
+                check(System.currentTimeMillis() - dinoStartMillis < 10_000L, "the parasaurolophus was not ready for another call within 10 seconds: " + serverResult);
+                onServer(server, s -> {
+                    Parasaurolophus parasaurolophus = (Parasaurolophus) s.overworld().getEntity(dinosaurIds[2]);
+                    serverResult = parasaurolophus.isCallReady() ? "ready" : "cooling down, call ticks " + parasaurolophus.getCallTicks();
+                });
+            }
+            case 52 -> {
+                // every tick: the arrow comes from the north; while the call lasts it must bounce off
+                if (arrowTicks >= 12 && serverResult.startsWith("bounced")) {
+                    step = 53;
+                    return;
+                }
+                check(arrowTicks < 60, "the arrow did not bounce off the calling parasaurolophus: " + serverResult);
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    Parasaurolophus parasaurolophus = (Parasaurolophus) overworld.getEntity(dinosaurIds[2]);
+                    Entity entity = overworld.getEntity(arrowId);
+                    arrowTicks++;
+                    if (entity instanceof Arrow arrow) {
+                        arrowClosestZ = Math.max(arrowClosestZ, arrow.getZ());
+                        double speed = arrow.getDeltaMovement().z;
+                        serverResult = "arrow at z " + String.format(java.util.Locale.ROOT, "%.1f", arrow.getZ()) + ", closest z "
+                                + String.format(java.util.Locale.ROOT, "%.1f", arrowClosestZ) + ", speed " + String.format(java.util.Locale.ROOT, "%.2f", speed);
+                        if (speed < -0.2) {
+                            check(arrowClosestZ > -10.0, "the arrow turned around before it reached the parasaurolophus, closest z " + arrowClosestZ);
+                            serverResult = "bounced: the arrow turned back at z " + String.format(java.util.Locale.ROOT, "%.1f", arrowClosestZ)
+                                    + " and flies north again at " + String.format(java.util.Locale.ROOT, "%.2f", speed) + " blocks per tick; the parasaurolophus still has "
+                                    + parasaurolophus.getHealth() + " health";
+                        }
+                    } else {
+                        check(false, "the arrow is gone (stuck in something or picked up) before it bounced, closest z "
+                                + String.format(java.util.Locale.ROOT, "%.1f", arrowClosestZ));
+                    }
+                });
+            }
+            case 53 -> {
+                LOGGER.info("[test] parasaurolophus: {}", serverResult);
+                if (eggPhase == 0) {
+                    // the scenes are over: all three animals must still be there and healthy (the triceratops took one hit)
+                    onServer(server, s -> {
+                        for (int i = 0; i < DINOSAURS.length; i++) {
+                            LivingEntity dinosaur = (LivingEntity) s.overworld().getEntity(dinosaurIds[i]);
+                            check(dinosaur != null && dinosaur.isAlive(), "the " + EntityType.getKey(DINOSAURS[i]) + " of the scenes is gone: "
+                                    + (dinosaur == null ? "removed" : "health " + dinosaur.getHealth() + ", last damage " + dinosaur.getLastDamageSource()));
+                        }
+                        LOGGER.info("[test] after the scenes: " + describeDinosaurHealth(s.overworld()));
+                    });
+                    // one picture of the two animals that wait in the corner: they must stand there upright and whole
+                    eggPhase = 1;
+                    teleport(mc, server, -11.5, GROUND_Y, -5.0, YAW_NORTH, 10.0F);
+                    mc.options.hideGui = true;
+                    pause(server, 12);
+                    return;
+                }
+                eggPhase = 0;
+                screenshot(mc, "dino_08_corner.png");
+                // 2.5 blocks north of the three spots where the eggs are used
+                teleport(mc, server, 30.5, GROUND_Y, 9.0, YAW_SOUTH, 25.0F);
+                eggIndex = 0;
+                serverResult = "";
+                step = 54;
+            }
+            case 54 -> {
+                // every tick: one egg after the other is used on the ground; the dinosaur that appears is the one with
+                // an id that was not there before the egg was used
+                if (eggIndex == DINOSAURS.length) {
+                    onServer(server, s -> serverResult = checkLegacyIds(s.overworld()));
+                    step = 55;
+                    return;
+                }
+                EntityType<?> type = DINOSAURS[eggIndex];
+                if (eggPhase == 0) {
+                    double x = 27.5 + 3.0 * eggIndex;
+                    eggTarget = new Vec3(x, GROUND_Y, 11.5);
+                    give(mc, 2, new ItemStack(DINOSAUR_EGGS[eggIndex]));
+                    select(mc, 2);
+                    serverResult = "";
+                    onServer(server, s -> {
+                        idsBeforeEgg = idsNear(s.overworld(), type, eggTarget, 16.0);
+                        serverResult = "noted";
+                    });
+                    eggPhase = 1;
+                    return;
+                }
+                if (eggPhase == 1) {
+                    // only when the server has noted the animals that are there already
+                    if (!serverResult.equals("noted")) {
+                        return;
+                    }
+                    BlockHitResult hit = new BlockHitResult(eggTarget, Direction.UP, new BlockPos((int) (eggTarget.x - 0.5), PLATFORM_Y, 11), false);
+                    LOGGER.info("[test] {} on the ground: {}", EntityType.getKey(type).getPath(), mc.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, hit));
+                    dinoStartMillis = System.currentTimeMillis();
+                    eggPhase = 2;
+                    return;
+                }
+                check(System.currentTimeMillis() - dinoStartMillis < 6_000L, "the egg of the " + EntityType.getKey(type) + " did not spawn one within 6 seconds");
+                onServer(server, s -> {
+                    ServerLevel overworld = s.overworld();
+                    Entity newborn = newcomer(overworld, type, eggTarget, 16.0, idsBeforeEgg);
+                    if (newborn == null) {
+                        return;
+                    }
+                    LOGGER.info("[test] dinosaur spawn eggs: one {} appeared where the egg was used ({} near before, {} after)",
+                            EntityType.getKey(type).getPath(), idsBeforeEgg.size(), dinosaursNear(overworld, type, eggTarget));
+                    // the new one goes away again, so that the platform stays tidy
+                    newborn.discard();
+                    eggIndex++;
+                    eggPhase = 0;
+                });
+            }
+            case 55 -> {
+                LOGGER.info("[test] old ids: {}", serverResult);
                 LOGGER.info("[test] PASSED: natural spawning, spawn rules, all overworld biomes, transparency near a player and after an interaction, "
                         + "apples only, breeding with cooldown, spawn egg, camouflage after being hurt, tongue flicks, "
-                        + "lizard colours, lizard climbing over a wall, lizard spawn egg");
+                        + "lizard colours, lizard climbing over a wall, lizard spawn egg, dinosaur sizes, brachiosaurus eating leaves, "
+                        + "triceratops charging, parasaurolophus call and bouncing arrow, dinosaur spawn eggs, old ids still load");
                 mc.stop();
-                step = 39;
+                step = 56;
             }
             default -> mc.stop();
         }
@@ -667,6 +1169,7 @@ public final class SmokeTest {
     private static String probeNaturalSpawning(ServerLevel level) {
         int chameleons = chameleons(level).size();
         int lizards = lizards(level).size();
+        int parasaurolophus = parasaurolophuses(level);
         int mobsBefore = mobsInPlatform(level);
         RandomSource random = level.getRandom();
         for (int round = 0; round < 150; round++) {
@@ -677,10 +1180,23 @@ public final class SmokeTest {
         }
         int newChameleons = chameleons(level).size() - chameleons;
         int newLizards = lizards(level).size() - lizards;
+        int newParasaurolophus = parasaurolophuses(level) - parasaurolophus;
         int mobs = mobsInPlatform(level) - mobsBefore;
         check(newChameleons > 0, "no chameleon among the " + mobs + " animals that the world generation spawning put on the platform (" + biomeName(level, 0, 0) + ")");
         check(newLizards > 0, "no lizard among the " + mobs + " animals that the world generation spawning put on the platform (" + biomeName(level, 0, 0) + ")");
-        return "world generation spawning on the platform: " + newChameleons + " chameleons and " + newLizards + " lizards among " + mobs + " animals in " + biomeName(level, 0, 0);
+        check(newParasaurolophus > 0, "no parasaurolophus among the " + mobs + " animals that the world generation spawning put on the platform (" + biomeName(level, 0, 0) + ")");
+        return "world generation spawning on the platform: " + newChameleons + " chameleons, " + newLizards + " lizards and " + newParasaurolophus
+                + " parasaurolophus among " + mobs + " animals in " + biomeName(level, 0, 0);
+    }
+
+    private static int parasaurolophuses(ServerLevel level) {
+        int count = 0;
+        for (Entity entity : level.getAllEntities()) {
+            if (entity instanceof Parasaurolophus) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private static String biomeName(ServerLevel level, int x, int z) {
@@ -705,12 +1221,12 @@ public final class SmokeTest {
         }
     }
 
-    /** A 32 x 32 stone platform at height 200 with free space above, so that the terrain does not matter. */
+    /** A 64 x 32 stone platform at height 200 with free space above, so that the terrain does not matter. */
     private static void buildPlatform(ServerLevel level) {
-        for (BlockPos pos : BlockPos.betweenClosed(-16, PLATFORM_Y, -16, 15, PLATFORM_Y, 15)) {
+        for (BlockPos pos : BlockPos.betweenClosed(-16, PLATFORM_Y, -16, 47, PLATFORM_Y, 15)) {
             level.setBlock(pos, Blocks.SMOOTH_STONE.defaultBlockState(), 3);
         }
-        for (BlockPos pos : BlockPos.betweenClosed(-16, GROUND_Y, -16, 15, PLATFORM_Y + 20, 15)) {
+        for (BlockPos pos : BlockPos.betweenClosed(-16, GROUND_Y, -16, 47, PLATFORM_Y + 20, 15)) {
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
         }
     }
@@ -761,13 +1277,22 @@ public final class SmokeTest {
         return "spawn rules: rejected in the dark (" + level.getRawBrightness(dark, 0) + " light)";
     }
 
-    /** Every biome of the Overworld must have both animals, no biome of the Nether or the End. */
+    /**
+     * Every biome of the Overworld must have the chameleons, the lizards and the parasaurolophus, the open biomes
+     * (those without a closed forest) also the triceratops and the brachiosaurus, and no biome of the Nether or the
+     * End any of them.
+     */
     private static String describeSpawns(ServerLevel level) {
         HolderLookup<Biome> biomes = level.registryAccess().lookupOrThrow(Registries.BIOME);
         int total = 0;
         int overworld = 0;
         int overworldWithChameleons = 0;
         int overworldWithLizards = 0;
+        int overworldWithParasaurolophus = 0;
+        int open = 0;
+        int openWithTriceratops = 0;
+        int openWithBrachiosaurus = 0;
+        int forestedWithBigOnes = 0;
         int outside = 0;
         int outsideWithSpawns = 0;
         List<String> missing = new ArrayList<>();
@@ -775,6 +1300,9 @@ public final class SmokeTest {
             total++;
             boolean chameleons = hasSpawn(holder.value(), ReptilesAndDinosaursMod.CHAMELEON);
             boolean lizards = hasSpawn(holder.value(), ReptilesAndDinosaursMod.LIZARD);
+            boolean parasaurolophus = hasSpawn(holder.value(), ReptilesAndDinosaursMod.PARASAUROLOPHUS);
+            boolean triceratops = hasSpawn(holder.value(), ReptilesAndDinosaursMod.TRICERATOPS);
+            boolean brachiosaurus = hasSpawn(holder.value(), ReptilesAndDinosaursMod.BRACHIOSAURUS);
             if (holder.is(BiomeTags.IS_OVERWORLD)) {
                 overworld++;
                 if (chameleons) {
@@ -783,20 +1311,42 @@ public final class SmokeTest {
                 if (lizards) {
                     overworldWithLizards++;
                 }
-                if (!chameleons || !lizards) {
+                if (parasaurolophus) {
+                    overworldWithParasaurolophus++;
+                }
+                boolean forested = holder.is(BiomeTags.IS_FOREST) || holder.is(BiomeTags.IS_JUNGLE) || holder.is(BiomeTags.IS_TAIGA);
+                if (forested) {
+                    if (triceratops || brachiosaurus) {
+                        forestedWithBigOnes++;
+                    }
+                } else {
+                    open++;
+                    if (triceratops) {
+                        openWithTriceratops++;
+                    }
+                    if (brachiosaurus) {
+                        openWithBrachiosaurus++;
+                    }
+                }
+                if (!chameleons || !lizards || !parasaurolophus) {
                     missing.add(holder.unwrapKey().map(key -> key.identifier().getPath()).orElse("?"));
                 }
             } else {
                 outside++;
-                if (chameleons || lizards) {
+                if (chameleons || lizards || parasaurolophus || triceratops || brachiosaurus) {
                     outsideWithSpawns++;
                 }
             }
         }
-        check(overworld > 50 && overworldWithChameleons == overworld && overworldWithLizards == overworld,
-                "only " + overworldWithChameleons + " chameleon and " + overworldWithLizards + " lizard spawns in " + overworld + " overworld biomes, missing " + missing);
-        check(outsideWithSpawns == 0, outsideWithSpawns + " biomes outside the overworld have chameleon or lizard spawns");
-        return total + " biomes: chameleons and lizards spawn in all " + overworld + " overworld biomes and in " + outsideWithSpawns + " of " + outside + " nether and end biomes";
+        check(overworld > 50 && overworldWithChameleons == overworld && overworldWithLizards == overworld && overworldWithParasaurolophus == overworld,
+                "only " + overworldWithChameleons + " chameleon, " + overworldWithLizards + " lizard and " + overworldWithParasaurolophus + " parasaurolophus spawns in "
+                        + overworld + " overworld biomes, missing " + missing);
+        check(open > 0 && openWithTriceratops == open && openWithBrachiosaurus == open && forestedWithBigOnes == 0,
+                openWithTriceratops + " triceratops and " + openWithBrachiosaurus + " brachiosaurus spawns in " + open + " open overworld biomes, and "
+                        + forestedWithBigOnes + " forested biomes have them");
+        check(outsideWithSpawns == 0, outsideWithSpawns + " biomes outside the overworld have spawns of the animals");
+        return total + " biomes: chameleons, lizards and parasaurolophus spawn in all " + overworld + " overworld biomes, the triceratops and the brachiosaurus in all "
+                + open + " open ones, and in " + outsideWithSpawns + " of " + outside + " nether and end biomes spawns nothing";
     }
 
     private static boolean hasSpawn(Biome biome, EntityType<?> type) {
@@ -869,6 +1419,10 @@ public final class SmokeTest {
 
     /** Takes away the goal that makes the animal stroll around, so that only the test moves it. */
     private static void removeStrollingGoal(Mob mob) throws ReflectiveOperationException {
+        removeGoals(mob, WaterAvoidingRandomStrollGoal.class);
+    }
+
+    private static void removeGoals(Mob mob, Class<?>... types) throws ReflectiveOperationException {
         if (GOAL_SELECTOR == null) {
             GOAL_SELECTOR = Mob.class.getDeclaredField("goalSelector");
             GOAL_SELECTOR.setAccessible(true);
@@ -876,8 +1430,10 @@ public final class SmokeTest {
 
         GoalSelector selector = (GoalSelector) GOAL_SELECTOR.get(mob);
         for (WrappedGoal goal : new ArrayList<>(selector.getAvailableGoals())) {
-            if (goal.getGoal() instanceof WaterAvoidingRandomStrollGoal) {
-                selector.removeGoal(goal.getGoal());
+            for (Class<?> type : types) {
+                if (type.isInstance(goal.getGoal())) {
+                    selector.removeGoal(goal.getGoal());
+                }
             }
         }
     }
@@ -902,6 +1458,163 @@ public final class SmokeTest {
         lizard.setNoAi(noAi);
         level.addFreshEntity(lizard);
         return lizard;
+    }
+
+    /** A dinosaur of the given type at the position, facing north; it does not stroll away by itself. */
+    private static Entity spawnDinosaur(ServerLevel level, EntityType<?> type, double x, double y, double z, float yaw) throws ReflectiveOperationException {
+        Entity dinosaur = type.create(level, EntitySpawnReason.COMMAND);
+        check(dinosaur instanceof Mob, "the entity type could not create " + type);
+        // the animals keep the direction they are given: the photos need a known point of view
+        dinosaur.snapTo(x, y, z, yaw, 0.0F);
+        dinosaur.setYBodyRot(yaw);
+        dinosaur.setYHeadRot(yaw);
+        level.addFreshEntity(dinosaur);
+        removeGoals((Mob) dinosaur, WaterAvoidingRandomStrollGoal.class, LookAtPlayerGoal.class, RandomLookAroundGoal.class);
+        return dinosaur;
+    }
+
+    /** Moves a dinosaur to a place and turns it there, like a teleport: the photos need known places. */
+    private static void place(Entity dinosaur, double x, double y, double z, float yaw) {
+        dinosaur.snapTo(x, y, z, yaw, 0.0F);
+        dinosaur.setDeltaMovement(Vec3.ZERO);
+        dinosaur.setYBodyRot(yaw);
+        dinosaur.setYHeadRot(yaw);
+        if (dinosaur instanceof Mob mob) {
+            // no path is followed any more, and the head looks straight ahead, not where the last goal left it
+            mob.getNavigation().stop();
+            double radians = Math.toRadians(yaw);
+            mob.getLookControl().setLookAt(x - 4.0 * Math.sin(radians), y + mob.getEyeHeight(), z + 4.0 * Math.cos(radians));
+        }
+    }
+
+    /** Where the three dinosaurs are and how much health they have. */
+    private static String describeDinosaurHealth(ServerLevel level) {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < DINOSAURS.length; i++) {
+            LivingEntity dinosaur = (LivingEntity) level.getEntity(dinosaurIds[i]);
+            if (i > 0) {
+                text.append("; ");
+            }
+            text.append(EntityType.getKey(DINOSAURS[i]).getPath()).append(dinosaur == null ? " gone" : " at " + dinosaur.blockPosition() + " with " + dinosaur.getHealth() + " health");
+        }
+        return text.toString();
+    }
+
+    /** Takes away every goal of the mob, so that it only moves when something else moves it. */
+    private static void clearGoals(Mob mob) throws ReflectiveOperationException {
+        for (String name : List.of("goalSelector", "targetSelector")) {
+            java.lang.reflect.Field field = Mob.class.getDeclaredField(name);
+            field.setAccessible(true);
+            GoalSelector selector = (GoalSelector) field.get(mob);
+            for (WrappedGoal goal : new ArrayList<>(selector.getAvailableGoals())) {
+                selector.removeGoal(goal.getGoal());
+            }
+        }
+    }
+
+    private static int countLeaves(ServerLevel level) {
+        int count = 0;
+        for (BlockPos pos : BlockPos.betweenClosed(LEAVES_MIN, LEAVES_MAX)) {
+            if (level.getBlockState(pos).is(Blocks.OAK_LEAVES)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** How many entities of the type stand within four blocks of the centre. */
+    /** The ids of the animals of a kind near a spot: the animal with an id that is not among them is what a spawn egg added. */
+    private static Set<Integer> idsNear(ServerLevel level, EntityType<?> type, Vec3 center, double radiusSquared) {
+        Set<Integer> ids = new TreeSet<>();
+        for (Entity entity : level.getAllEntities()) {
+            if (entity.getType() == type && entity.position().distanceToSqr(center) < radiusSquared) {
+                ids.add(entity.getId());
+            }
+        }
+        return ids;
+    }
+
+    /** The animal of a kind near a spot that was not there before, or null. */
+    private static Entity newcomer(ServerLevel level, EntityType<?> type, Vec3 center, double radiusSquared, Set<Integer> idsBefore) {
+        Entity found = null;
+        for (Entity entity : level.getAllEntities()) {
+            if (entity.getType() == type && entity.position().distanceToSqr(center) < radiusSquared && !idsBefore.contains(entity.getId())) {
+                check(found == null, "more than one " + EntityType.getKey(type) + " appeared near " + center);
+                found = entity;
+            }
+        }
+        return found;
+    }
+
+    private static int dinosaursNear(ServerLevel level, EntityType<?> type, Vec3 center) {
+        int count = 0;
+        for (Entity entity : level.getAllEntities()) {
+            if (entity.getType() == type && entity.position().distanceToSqr(center) < 16.0) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** Every dinosaur must be taller and wider than a camel. */
+    private static String describeDinosaurSizes() {
+        EntityDimensions camel = EntityType.CAMEL.getDimensions();
+        StringBuilder text = new StringBuilder();
+        for (EntityType<?> type : DINOSAURS) {
+            EntityDimensions size = type.getDimensions();
+            check(size.width() > camel.width() && size.height() > camel.height(),
+                    type + " is not bigger than a camel: " + size.width() + " x " + size.height());
+            text.append(EntityType.getKey(type).getPath()).append(' ').append(size.width()).append(" x ").append(size.height()).append(", ");
+        }
+        return text + "all bigger than the camel (" + camel.width() + " x " + camel.height() + ")";
+    }
+
+    /** The entity as a world saves it, in a tag. */
+    private static CompoundTag save(Entity entity) {
+        TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, entity.level().registryAccess());
+        check(entity.save(output), "the entity could not be saved");
+        return output.buildResult();
+    }
+
+    private static Entity load(ServerLevel level, CompoundTag tag) {
+        return EntityType.loadEntityRecursive(tag, level, EntitySpawnReason.LOAD, entity -> entity);
+    }
+
+    /**
+     * What a world made with Chameleon 1.x contains: animals and eggs with the ids of the old namespace. They must
+     * still load, and an id that does not exist any more must be refused, which is what a changed id would do to them.
+     */
+    private static String checkLegacyIds(ServerLevel level) {
+        // the chameleon as it is saved now, with the data of the old version, loads with its camouflage timer
+        check(level.getEntity(idA) instanceof Chameleon, "the chameleon A is gone");
+        CompoundTag saved = save(level.getEntity(idA));
+        String chameleonId = saved.getStringOr("id", "");
+        check(chameleonId.equals("chameleon:chameleon"), "a chameleon is saved as " + chameleonId);
+        saved.putInt("CamouflageTicks", 77);
+        Entity loaded = load(level, saved);
+        check(loaded instanceof Chameleon, "the saved chameleon does not load: " + loaded);
+        // a lizard as the old jar saved it: the old id and its colour
+        saved.putString("id", "chameleon:lizard");
+        saved.putInt("variant", 3);
+        loaded = load(level, saved);
+        check(loaded instanceof Lizard lizard && lizard.getVariant() == 3, "a lizard with the old id does not load with its colour: " + loaded);
+        // an id that does not exist any more is refused: such an animal would be lost
+        saved.putString("id", "chameleon:gone");
+        check(load(level, saved) == null, "an animal with an unknown id must not load");
+        // the two eggs: saved with the old id, they load again as the same eggs
+        List<String> eggs = new ArrayList<>();
+        for (ItemStack stack : List.of(new ItemStack(ReptilesAndDinosaursMod.CHAMELEON_SPAWN_EGG), new ItemStack(ReptilesAndDinosaursMod.LIZARD_SPAWN_EGG))) {
+            TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+            output.store("item", ItemStack.CODEC, stack);
+            CompoundTag tag = output.buildResult().getCompoundOrEmpty("item");
+            String id = tag.getStringOr("id", "");
+            ItemStack parsed = ItemStack.CODEC.parse(level.registryAccess().createSerializationContext(NbtOps.INSTANCE), tag).result().orElse(ItemStack.EMPTY);
+            check(id.startsWith("chameleon:") && parsed.getItem() == stack.getItem() && SpawnEggItem.getType(parsed) == SpawnEggItem.getType(stack),
+                    "the egg saved as " + id + " does not load again as the same egg");
+            eggs.add(id);
+        }
+        return "the chameleon (chameleon:chameleon) and a lizard (chameleon:lizard, colour " + 3 + ") load with their old ids, the eggs "
+                + eggs + " as well; an unknown id is refused";
     }
 
     private interface ServerJob {
@@ -951,6 +1664,15 @@ public final class SmokeTest {
         player.connection.send(new ServerboundMovePlayerPacket.Rot(yaw, pitch, true, false));
     }
 
+    /** Turns the camera from where the player is about to stand towards a point in the world. */
+    private static void lookToward(Minecraft mc, Vec3 from, Vec3 to) {
+        Vec3 direction = to.subtract(from);
+        // the view vector of the game is (-sin(yaw), .., cos(yaw)): yaw 0 looks south, 90 west, 180 north
+        float yaw = (float) Math.toDegrees(Math.atan2(-direction.x, direction.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance()));
+        look(mc, yaw, pitch);
+    }
+
     private static Chameleon server(MinecraftServer server, int id) {
         Entity entity = server.overworld().getEntity(id);
         check(entity instanceof Chameleon, "no chameleon with id " + id + " on the server");
@@ -996,5 +1718,6 @@ public final class SmokeTest {
     private static void screenshot(Minecraft mc, String name) {
         LOGGER.info("[test] screenshot {}", name);
         Screenshot.grab(mc.gameDirectory, name, mc.getMainRenderTarget(), 1, component -> { });
+        mc.options.hideGui = false;
     }
 }

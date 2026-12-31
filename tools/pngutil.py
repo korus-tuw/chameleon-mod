@@ -5,6 +5,24 @@ import zlib
 import numpy as np
 
 
+def _rebuild(raw_line, above, channels, filter_type):
+    """Rebuilds one line of the filters "average" (3) and "Paeth" (4) sample by sample, as plain lists."""
+    line = [0] * len(raw_line)
+    for i in range(len(raw_line)):
+        left = line[i - channels] if i >= channels else 0
+        up = above[i]
+        corner = above[i - channels] if i >= channels else 0
+        if filter_type == 3:
+            predictor = (left + up) >> 1
+        else:
+            # Paeth: the nearest of the left, the upper and the upper left sample to their common estimate
+            estimate = left + up - corner
+            distances = (abs(estimate - left), abs(estimate - up), abs(estimate - corner))
+            predictor = (left, up, corner)[distances.index(min(distances))]
+        line[i] = (raw_line[i] + predictor) & 255
+    return line
+
+
 def read_png(data):
     """Returns an image as a float array of shape (height, width, 4) with channels from 0.0 to 1.0."""
     if data[:8] != b"\x89PNG\r\n\x1a\n":
@@ -29,26 +47,18 @@ def read_png(data):
         filter_type = raw[pos]
         row = np.frombuffer(raw[pos + 1:pos + 1 + stride], dtype=np.uint8).astype(np.int32)
         pos += 1 + stride
-        up = previous
-        left = np.concatenate(([0], row[:-1]))
-        upper_left = np.concatenate(([0], up[:-1]))
+        # every filter needs the samples that were already rebuilt: the pixel to the left in this row and the row above
         if filter_type == 0:
-            pass
+            rebuilt = row
         elif filter_type == 1:
-            row = (row + left) & 255
+            # the sum of everything to the left of the sample, one line of pixels per channel
+            rebuilt = np.cumsum(row.reshape(-1, channels), axis=0).reshape(-1) & 255
         elif filter_type == 2:
-            row = (row + up) & 255
-        elif filter_type == 3:
-            row = (row + ((left + up) >> 1)) & 255
-        elif filter_type == 4:
-            pa = np.abs(left + up - upper_left - row)
-            pb = np.abs(up - row)
-            pc = np.abs(left - upper_left - row)
-            row = (row + np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, up, upper_left))) & 255
+            rebuilt = (row + previous) & 255
         else:
-            raise ValueError("unknown PNG filter")
-        rows.append(row)
-        previous = row
+            rebuilt = np.array(_rebuild(raw_line=row.tolist(), above=previous.tolist(), channels=channels, filter_type=filter_type), dtype=np.int32)
+        rows.append(rebuilt)
+        previous = rebuilt
     bytes_ = np.stack(rows).astype(np.uint8)
     if depth == 8:
         image = bytes_.reshape(height, width, channels)

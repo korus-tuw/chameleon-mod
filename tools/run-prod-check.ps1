@@ -1,17 +1,24 @@
-# Usage: run-prod-check.ps1 -Install <game install, read only> -GameDir <own game directory> -ModJar <mod jar> -TestJar <smoketest jar>
-#        [-JavaHome <jdk>] [-Log <logfile>] [-Profile <launcher profile>] [-MinecraftVersion <version>]
+# Usage: run-prod-check.ps1 -Install <game install, read only> -GameDir <own game directory> -ModJar <mod jar(s)>
+#        -TestJar <test jar(s)> [-JavaHome <jdk>] [-Log <logfile>] [-Profile <launcher profile>]
+#        [-MinecraftVersion <version>] [-TestProperty '<-D...=...>'] [-World <name>] [-KeepWorld] [-RemoveMods <pattern(s)>]
 # Starts the real game the way the launcher does (libraries, natives and assets are only read from the installation),
 # but with its own game directory that holds a copy of the mods, the config and the options of the installation plus
-# the Chameleon jar and the smoke test. Nothing is written into the installation.
+# the given jars. Nothing is written into the installation.
+#   -TestProperty   the system property that switches the test mod on
+#   -World          the world of the test; it is deleted before the start unless -KeepWorld is given
+#   -RemoveMods     file name patterns removed from the copy of the mods, for example an old version of the mod
 param(
-    [string]$Install, [string]$GameDir, [string]$ModJar, [string]$TestJar,
+    [string]$Install, [string]$GameDir, [string[]]$ModJar, [string[]]$TestJar,
     [string]$JavaHome = '', [string]$Log = '',
-    [string]$Profile = 'fabric-loader-0.19.3-26.1.2', [string]$MinecraftVersion = '26.1.2'
+    [string]$Profile = 'fabric-loader-0.19.3-26.1.2', [string]$MinecraftVersion = '26.1.2',
+    [string]$TestProperty = '-Dreptiles-and-dinosaurs.smoketest=true',
+    [string]$World = 'reptiles-smoketest', [switch]$KeepWorld, [string[]]$RemoveMods = @()
 )
 $ErrorActionPreference = 'Stop'
 $profileName = $Profile
 $profileDir = Join-Path $Install "versions\$profileName"
-$profile = Get-Content -Raw -LiteralPath (Join-Path $profileDir "$profileName.json") | ConvertFrom-Json
+# not called $profile: that is the name of the parameter -Profile, and PowerShell ignores the case
+$version = Get-Content -Raw -LiteralPath (Join-Path $profileDir "$profileName.json") | ConvertFrom-Json
 if (-not $JavaHome) {
     # the Java that the launcher installed with the game, or JAVA_HOME
     $bundled = Join-Path $Install 'jre\jdk-25'
@@ -31,14 +38,21 @@ foreach ($dir in @('mods', 'config', 'resourcepacks')) {
         Copy-Item -LiteralPath $source -Destination $target -Recurse -Force
     }
 }
-Copy-Item -LiteralPath $ModJar -Destination (Join-Path $GameDir 'mods') -Force
-Copy-Item -LiteralPath $TestJar -Destination (Join-Path $GameDir 'mods') -Force
+$mods = Join-Path $GameDir 'mods'
+foreach ($pattern in $RemoveMods) {
+    Get-ChildItem -LiteralPath $mods -Filter $pattern -File | Remove-Item -Force
+}
+foreach ($jar in @($ModJar) + @($TestJar)) {
+    Copy-Item -LiteralPath $jar -Destination $mods -Force
+}
 # Dynamic FPS would cut the frame rate of the unfocused test window down to one per second, and the client would fall
 # behind the server; it is switched off in this copy only
 $dynamicFps = Join-Path $GameDir 'config\dynamic_fps.json'
 if (Test-Path -LiteralPath $dynamicFps) { Set-Content -LiteralPath $dynamicFps -Value '{"enabled": false}' -Encoding ASCII }
-$testWorld = Join-Path $GameDir 'saves\reptiles-smoketest'
-if (Test-Path -LiteralPath $testWorld) { Remove-Item -LiteralPath $testWorld -Recurse -Force }
+if (-not $KeepWorld) {
+    $testWorld = Join-Path $GameDir "saves\$World"
+    if (Test-Path -LiteralPath $testWorld) { Remove-Item -LiteralPath $testWorld -Recurse -Force }
+}
 $options = Get-Content -LiteralPath (Join-Path $Install 'options.txt') | ForEach-Object {
     if ($_ -match '^renderDistance:') { 'renderDistance:8' }
     elseif ($_ -match '^simulationDistance:') { 'simulationDistance:6' }
@@ -54,12 +68,12 @@ $versionJar = Join-Path $Install "versions\$MinecraftVersion\$MinecraftVersion.j
 if (-not (Test-Path -LiteralPath $versionJar)) { $versionJar = Join-Path $profileDir "$profileName.jar" }
 $classpath = @($versionJar)
 $missing = 0
-foreach ($library in $profile.libraries) {
+foreach ($library in $version.libraries) {
     $parts = $library.name.Split(':')
     $file = Join-Path $Install ('libraries\' + ($parts[0] -replace '\.', '\') + '\' + $parts[1] + '\' + $parts[2] + '\' + $parts[1] + '-' + $parts[2] + '.jar')
     if (Test-Path -LiteralPath $file) { $classpath += $file } else { $missing++ }
 }
-Write-Output "classpath: $($classpath.Count) jars ($missing not present, other platforms)"
+Write-Output "profile $profileName with $(@($version.libraries).Count) libraries; classpath: $($classpath.Count) jars ($missing not present, other platforms)"
 
 $natives = (Join-Path $profileDir 'natives').Replace('\', '/')
 $assets = Join-Path $Install 'assets'
@@ -67,7 +81,7 @@ $argFile = Join-Path $GameDir 'launch.args'
 $lines = @(
     '-Xmx4G',
     "-Djava.library.path=$natives",
-    '-Dreptiles-and-dinosaurs.smoketest=true',
+    $TestProperty,
     '-Dfile.encoding=UTF-8',
     '-cp',
     ('"' + (($classpath | ForEach-Object { $_.Replace('\', '/') }) -join ';') + '"')
@@ -79,7 +93,7 @@ $gameArgs = @(
     '--username', 'Player', '--version', $profileName,
     '--gameDir', ('"' + $GameDir + '"'),
     '--assetsDir', ('"' + $assets + '"'),
-    '--assetIndex', $profile.assetIndex.id,
+    '--assetIndex', $version.assetIndex.id,
     '--uuid', '00000000-0000-0000-0000-000000000000', '--userType', 'legacy',
     '--width', '1280', '--height', '720'
 )

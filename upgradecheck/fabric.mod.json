@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "reptiles_upgrade_check",
+  "version": "1.0.0",
+  "name": "Reptiles and Dinosaurs upgrade check",
+  "description": "Checks that a world made with Chameleon 1.1.0 keeps its animals and eggs in Reptiles and Dinosaurs 2.0.0. Not part of the mod.",
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "upgradecheck.UpgradeCheckClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.3",
+    "fabric-api": ">=0.150.0"
+  }
+}
