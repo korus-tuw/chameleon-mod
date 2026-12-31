@@ -126,10 +126,11 @@ public class BrachiosaurusModel extends EntityModel<DinosaurRenderState> {
         // a high leaf straightens the neck up, a low one lets it bend down; while it eats the head is raised further
         float height = Mth.clamp(state.biteHeight * 0.15F - 0.25F, -0.35F, 0.35F) * state.neckRaise;
         this.neck1.xRot = NECK1_REST - NECK1_RAISE * state.neckRaise - height;
-        this.neck1.yRot = state.yRot * Mth.DEG_TO_RAD * 0.4F;
+        // the neck follows the look as a whole: so it points at the leaves the animal eats
+        this.neck1.yRot = state.yRot * Mth.DEG_TO_RAD * 0.6F;
         this.neck2.xRot = NECK2_REST - NECK2_RAISE * state.neckRaise - height;
         this.neck3.xRot = NECK3_REST - height * 0.5F + state.xRot * Mth.DEG_TO_RAD * 0.4F;
-        this.neck3.yRot = state.yRot * Mth.DEG_TO_RAD * 0.3F;
+        this.neck3.yRot = state.yRot * Mth.DEG_TO_RAD * 0.4F;
         // chewing: the head nods while the bite lasts
         this.head.xRot = state.xRot * Mth.DEG_TO_RAD * 0.6F + Mth.sin(state.ageInTicks * 0.9F) * 0.12F * state.neckRaise;
 

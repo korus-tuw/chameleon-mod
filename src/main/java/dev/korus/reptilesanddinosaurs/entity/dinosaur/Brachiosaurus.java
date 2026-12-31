@@ -89,6 +89,12 @@ public class Brachiosaurus extends Dinosaur {
     }
 
     @Override
+    public int getMaxHeadYRot() {
+        // the body follows the look closely: the neck is what reaches for the leaves, and it must point at them
+        return 30;
+    }
+
+    @Override
     public void tick() {
         super.tick();
         if (this.level().isClientSide()) {
@@ -103,6 +109,13 @@ public class Brachiosaurus extends Dinosaur {
         int biteTicks = this.getBiteTicks();
         if (biteTicks > 0) {
             this.entityData.set(DATA_BITE_TICKS, --biteTicks);
+            // the whole body turns towards the leaf it eats, so that the neck really reaches for the leaves
+            if (this.bitePos != null) {
+                float wanted = Mth.wrapDegrees((float) (Math.atan2(this.bitePos.getZ() + 0.5 - this.getZ(), this.bitePos.getX() + 0.5 - this.getX()) * Mth.RAD_TO_DEG) - 90.0F);
+                this.yBodyRot = turnTowards(this.yBodyRot, wanted, 12.0F);
+                this.setYRot(turnTowards(this.getYRot(), wanted, 12.0F));
+                this.yHeadRot = turnTowards(this.yHeadRot, wanted, 12.0F);
+            }
             // crumbs of the leaf fall down while it chews
             if (this.bitePos != null && --this.crumbTicks <= 0) {
                 this.crumbTicks = 6;
@@ -149,6 +162,11 @@ public class Brachiosaurus extends Dinosaur {
         this.entityData.set(DATA_BITE_HEIGHT, (float) (pos.getY() + 0.5 - (this.getY() + SHOULDER_HEIGHT)));
         this.entityData.set(DATA_BITE_TICKS, BITE_TICKS);
         this.playSound(SoundEvents.SNIFFER_EAT, 0.8F, 0.6F);
+    }
+
+    /** Moves an angle towards another one by at most the given number of degrees, the shortest way round. */
+    private static float turnTowards(float from, float to, float maxDegrees) {
+        return from + Mth.clamp(Mth.wrapDegrees(to - from), -maxDegrees, maxDegrees);
     }
 
     /** The leaf disappears like the grass a sheep has eaten: nothing is dropped. */
