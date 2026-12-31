@@ -9,12 +9,17 @@ base {
 	archivesName = project.archives_base_name
 }
 
-// Test-only mod (see smoketest/): runs inside the dev client and is never packed into the release jar.
-// The source set has to exist before Loom is configured, its classpath is completed below.
+// Test-only mods (see smoketest/ and upgradecheck/): they run inside a dev client or next to the real game and are
+// never packed into the release jar. The source sets have to exist before Loom is configured, their classpaths are
+// completed below.
 sourceSets {
 	smoketest {
 		java.srcDir 'smoketest'
 		resources.srcDir 'smoketest'
+	}
+	upgradecheck {
+		java.srcDir 'upgradecheck'
+		resources.srcDir 'upgradecheck'
 	}
 }
 
@@ -22,7 +27,7 @@ loom {
 	splitEnvironmentSourceSets()
 
 	mods {
-		"chameleon" {
+		"reptiles-and-dinosaurs" {
 			sourceSet sourceSets.main
 			sourceSet sourceSets.client
 		}
@@ -35,7 +40,7 @@ loom {
 			source sourceSets.main
 			source sourceSets.client
 			source sourceSets.smoketest
-			vmArg "-Dchameleon.smoketest=true"
+			vmArg "-Dreptiles-and-dinosaurs.smoketest=true"
 			programArgs "--width", "1280", "--height", "720"
 		}
 	}
@@ -44,6 +49,10 @@ loom {
 // the client source set is created by Loom above, hence the order
 sourceSets {
 	smoketest {
+		compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
+		runtimeClasspath += sourceSets.client.runtimeClasspath
+	}
+	upgradecheck {
 		compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
 		runtimeClasspath += sourceSets.client.runtimeClasspath
 	}
@@ -82,7 +91,15 @@ java {
 // The smoke test as its own mod jar, to check the release jar in the real game (tools\run-prod-check.ps1).
 // Minecraft 26.1 is not obfuscated, so the classes need no remapping.
 tasks.register('smoketestJar', Jar) {
-	archiveFileName = 'chameleon-smoketest.jar'
+	archiveFileName = 'reptiles-and-dinosaurs-smoketest.jar'
 	destinationDirectory = layout.buildDirectory.dir('libs')
 	from sourceSets.smoketest.output
+}
+
+// The upgrade check (upgradecheck/) does not depend on the mod, so that one and the same jar can run next to the old
+// Chameleon 1.1.0 jar and next to the renamed one (tools\run-upgrade-check.ps1).
+tasks.register('upgradeCheckJar', Jar) {
+	archiveFileName = 'reptiles-and-dinosaurs-upgrade-check.jar'
+	destinationDirectory = layout.buildDirectory.dir('libs')
+	from sourceSets.upgradecheck.output
 }

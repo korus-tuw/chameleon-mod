@@ -1,4 +1,4 @@
-# Usage: run-prod-check.ps1 -Install <game install, read only> -GameDir <own game directory> -ModJar <chameleon jar> -TestJar <smoketest jar>
+# Usage: run-prod-check.ps1 -Install <game install, read only> -GameDir <own game directory> -ModJar <mod jar> -TestJar <smoketest jar>
 #        [-JavaHome <jdk>] [-Log <logfile>] [-Profile <launcher profile>] [-MinecraftVersion <version>]
 # Starts the real game the way the launcher does (libraries, natives and assets are only read from the installation),
 # but with its own game directory that holds a copy of the mods, the config and the options of the installation plus
@@ -37,7 +37,7 @@ Copy-Item -LiteralPath $TestJar -Destination (Join-Path $GameDir 'mods') -Force
 # behind the server; it is switched off in this copy only
 $dynamicFps = Join-Path $GameDir 'config\dynamic_fps.json'
 if (Test-Path -LiteralPath $dynamicFps) { Set-Content -LiteralPath $dynamicFps -Value '{"enabled": false}' -Encoding ASCII }
-$testWorld = Join-Path $GameDir 'saves\chameleon-smoketest'
+$testWorld = Join-Path $GameDir 'saves\reptiles-smoketest'
 if (Test-Path -LiteralPath $testWorld) { Remove-Item -LiteralPath $testWorld -Recurse -Force }
 $options = Get-Content -LiteralPath (Join-Path $Install 'options.txt') | ForEach-Object {
     if ($_ -match '^renderDistance:') { 'renderDistance:8' }
@@ -67,7 +67,7 @@ $argFile = Join-Path $GameDir 'launch.args'
 $lines = @(
     '-Xmx4G',
     "-Djava.library.path=$natives",
-    '-Dchameleon.smoketest=true',
+    '-Dreptiles-and-dinosaurs.smoketest=true',
     '-Dfile.encoding=UTF-8',
     '-cp',
     ('"' + (($classpath | ForEach-Object { $_.Replace('\', '/') }) -join ';') + '"')

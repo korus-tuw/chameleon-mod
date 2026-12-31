@@ -1,4 +1,4 @@
-package dev.korus.chameleon.entity;
+package dev.korus.reptilesanddinosaurs.entity;
 
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;

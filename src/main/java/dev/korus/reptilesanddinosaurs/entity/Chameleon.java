@@ -1,6 +1,6 @@
-package dev.korus.chameleon.entity;
+package dev.korus.reptilesanddinosaurs.entity;
 
-import dev.korus.chameleon.ChameleonMod;
+import dev.korus.reptilesanddinosaurs.ReptilesAndDinosaursMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -215,7 +215,7 @@ public class Chameleon extends Animal {
 
     @Override
     public @Nullable Chameleon getBreedOffspring(ServerLevel level, AgeableMob partner) {
-        return ChameleonMod.CHAMELEON.create(level, EntitySpawnReason.BREEDING);
+        return ReptilesAndDinosaursMod.CHAMELEON.create(level, EntitySpawnReason.BREEDING);
     }
 
     @Override

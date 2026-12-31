@@ -1,4 +1,4 @@
-"""Generates the icon of the mod, src/main/resources/assets/chameleon/icon.png: a chameleon in profile drawn as
+"""Generates the icon of the mod, src/main/resources/assets/reptiles-and-dinosaurs/icon.png: a chameleon in profile drawn as
 32 x 32 pixel art and enlarged four times, in the colours of the skin (make_textures.py).
 
 Usage: python tools/make_icon.py
@@ -11,7 +11,7 @@ import numpy as np
 from pngutil import write_png
 
 N = 32
-ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main", "resources", "assets", "chameleon", "icon.png")
+ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main", "resources", "assets", "reptiles-and-dinosaurs", "icon.png")
 
 SKIN = (0x5E, 0xA8, 0x4A)
 SKIN_LIGHT = (0x86, 0xC4, 0x6A)

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "id": "chameleon_smoketest",
+  "id": "reptiles_and_dinosaurs_smoketest",
   "version": "1.0.0",
-  "name": "Chameleon smoke test",
-  "description": "Checks the Chameleon mod inside a running dev client and takes screenshots. Not part of the mod.",
+  "name": "Reptiles and Dinosaurs smoke test",
+  "description": "Checks the Reptiles and Dinosaurs mod inside a running dev client and takes screenshots. Not part of the mod.",
   "license": "MIT",
   "environment": "client",
   "entrypoints": {
@@ -14,6 +14,6 @@
   "depends": {
     "fabricloader": ">=0.19.3",
     "fabric-api": ">=0.150.0",
-    "chameleon": "*"
+    "reptiles-and-dinosaurs": "*"
   }
 }

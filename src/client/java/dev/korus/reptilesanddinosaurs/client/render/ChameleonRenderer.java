@@ -1,10 +1,10 @@
-package dev.korus.chameleon.client.render;
+package dev.korus.reptilesanddinosaurs.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import dev.korus.chameleon.ChameleonMod;
-import dev.korus.chameleon.client.ChameleonClient;
-import dev.korus.chameleon.client.model.ChameleonModel;
-import dev.korus.chameleon.entity.Chameleon;
+import dev.korus.reptilesanddinosaurs.ReptilesAndDinosaursMod;
+import dev.korus.reptilesanddinosaurs.client.ReptilesAndDinosaursClient;
+import dev.korus.reptilesanddinosaurs.client.model.ChameleonModel;
+import dev.korus.reptilesanddinosaurs.entity.Chameleon;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -13,12 +13,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 
 public class ChameleonRenderer extends MobRenderer<Chameleon, ChameleonRenderState, ChameleonModel> {
-    private static final Identifier TEXTURE = ChameleonMod.id("textures/entity/chameleon.png");
+    private static final Identifier TEXTURE = ReptilesAndDinosaursMod.id("textures/entity/chameleon.png");
     /** The model is authored a little too large for the 0.6 x 0.6 hitbox. */
     private static final float MODEL_SCALE = 0.8F;
 
     public ChameleonRenderer(EntityRendererProvider.Context context) {
-        super(context, new ChameleonModel(context.bakeLayer(ChameleonClient.CHAMELEON_LAYER)), 0.3F);
+        super(context, new ChameleonModel(context.bakeLayer(ReptilesAndDinosaursClient.CHAMELEON_LAYER)), 0.3F);
     }
 
     @Override

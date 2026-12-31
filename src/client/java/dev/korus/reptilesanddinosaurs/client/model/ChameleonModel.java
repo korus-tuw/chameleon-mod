@@ -1,6 +1,6 @@
-package dev.korus.chameleon.client.model;
+package dev.korus.reptilesanddinosaurs.client.model;
 
-import dev.korus.chameleon.client.render.ChameleonRenderState;
+import dev.korus.reptilesanddinosaurs.client.render.ChameleonRenderState;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;

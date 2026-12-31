@@ -24,10 +24,10 @@ jobs:
       - name: Build the mod and the smoke test
         run: |
           chmod +x gradlew
-          ./gradlew build smoketestJar --no-daemon
+          ./gradlew build smoketestJar upgradeCheckJar --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
-          name: chameleon
+          name: reptiles-and-dinosaurs
           path: build/libs/*.jar
           if-no-files-found: error

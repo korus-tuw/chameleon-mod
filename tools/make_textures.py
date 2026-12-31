@@ -1,12 +1,13 @@
-"""Generates the textures of the Chameleon mod.
+"""Generates the textures of the Reptiles and Dinosaurs mod.
 
 Usage: python tools/make_textures.py
-Writes
-  src/main/resources/assets/chameleon/textures/entity/chameleon.png, the 64 x 128 skin of the model in
-  ChameleonModel.java (the texture offsets of the boxes are repeated here),
-  src/main/resources/assets/chameleon/textures/entity/lizard/<colour>.png, the 64 x 64 skin of the model in
-  LizardModel.java, once per colour in LIZARD_VARIANTS,
-  src/main/resources/assets/chameleon/textures/item/chameleon_spawn_egg.png and lizard_spawn_egg.png.
+Writes, into src/main/resources/assets/reptiles-and-dinosaurs/textures,
+  entity/chameleon.png, the 64 x 128 skin of the model in ChameleonModel.java (the texture offsets of the boxes are
+  repeated here),
+  entity/lizard/<colour>.png, the 64 x 64 skin of the model in LizardModel.java, once per colour in LIZARD_VARIANTS,
+  entity/dinosaur/<name>.png, the skins of the three dinosaurs, and item/<name>_spawn_egg.png for each of them.
+The two spawn eggs of the chameleon and the lizard keep their old namespace "chameleon" (their item ids may never
+change, see ReptilesAndDinosaursMod.java), so they are written into assets/chameleon/textures/item.
 Only numpy and zlib are needed.
 """
 import os
@@ -16,7 +17,9 @@ import numpy as np
 from pngutil import write_png
 
 SIZE = 64
-TEXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main", "resources", "assets", "chameleon", "textures")
+ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main", "resources", "assets")
+TEXTURES = os.path.join(ASSETS, "reptiles-and-dinosaurs", "textures")
+LEGACY_ITEM_TEXTURES = os.path.join(ASSETS, "chameleon", "textures", "item")
 
 # every texture starts from the same random numbers, so that running this again gives the same files
 rng = np.random.default_rng(20261228)
@@ -308,14 +311,16 @@ def spawn_egg(light, base, mid, dark_spot, light_spot):
 
 def main():
     os.makedirs(os.path.join(TEXTURES, "entity", "lizard"), exist_ok=True)
-    os.makedirs(os.path.join(TEXTURES, "item"), exist_ok=True)
+    os.makedirs(os.path.join(LEGACY_ITEM_TEXTURES), exist_ok=True)
     write_png(os.path.join(TEXTURES, "entity", "chameleon.png"), chameleon_skin() / 255.0)
     for name, palette in LIZARD_VARIANTS.items():
         write_png(os.path.join(TEXTURES, "entity", "lizard", name + ".png"), lizard_skin(palette) / 255.0)
-    write_png(os.path.join(TEXTURES, "item", "chameleon_spawn_egg.png"), spawn_egg(SKIN_LIGHT, SKIN, SKIN_MID, SKIN_DARK, SPOT) / 255.0)
-    write_png(os.path.join(TEXTURES, "item", "lizard_spawn_egg.png"),
+    # the two eggs of the time before the rename: same place as ever, see the docstring
+    write_png(os.path.join(LEGACY_ITEM_TEXTURES, "chameleon_spawn_egg.png"),
+              spawn_egg(SKIN_LIGHT, SKIN, SKIN_MID, SKIN_DARK, SPOT) / 255.0)
+    write_png(os.path.join(LEGACY_ITEM_TEXTURES, "lizard_spawn_egg.png"),
               spawn_egg((0xF4, 0xE4, 0xB0), (0xE6, 0xC8, 0x84), (0xD0, 0xA8, 0x60), (0x7A, 0x4A, 0x22), (0x30, 0x6A, 0x8A)) / 255.0)
-    print("written", os.path.normpath(TEXTURES))
+    print("written", os.path.normpath(ASSETS))
 
 
 if __name__ == "__main__":

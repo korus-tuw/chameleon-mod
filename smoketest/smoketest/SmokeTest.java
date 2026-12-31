@@ -1,8 +1,8 @@
 package smoketest;
 
-import dev.korus.chameleon.ChameleonMod;
-import dev.korus.chameleon.entity.Chameleon;
-import dev.korus.chameleon.entity.Lizard;
+import dev.korus.reptilesanddinosaurs.ReptilesAndDinosaursMod;
+import dev.korus.reptilesanddinosaurs.entity.Chameleon;
+import dev.korus.reptilesanddinosaurs.entity.Lizard;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -63,7 +63,7 @@ import java.util.TreeSet;
 
 /**
  * Checks the Chameleon mod inside a running dev client and takes screenshots; only active with
- * {@code -Dchameleon.smoketest=true}. Not part of the mod.
+ * {@code -Dreptiles-and-dinosaurs.smoketest=true}. Not part of the mod.
  * <p>
  * A normal creative world with a fixed seed is created (a flat one would not show whether all biomes get the
  * chameleons, because Fabric picks the biomes of the world's biome source). A stone platform is built at height 200
@@ -73,10 +73,10 @@ import java.util.TreeSet;
  * another, then the colours, the climbing and the spawn egg of the lizards. Everything that needs the server
  * runs in jobs on the server thread; their results are read a few ticks later.
  */
-public final class ChameleonSmokeTest {
-    private static final Logger LOGGER = LoggerFactory.getLogger("chameleon_smoketest");
+public final class SmokeTest {
+    private static final Logger LOGGER = LoggerFactory.getLogger("reptiles_smoketest");
     private static final long MAX_MILLIS = 10 * 60 * 1000L;
-    private static final String WORLD = "chameleon-smoketest";
+    private static final String WORLD = "reptiles-smoketest";
     private static final float EPSILON = 0.03F;
     /** The platform lies from -16 to 15 in x and z; the chameleons stand towards negative z. */
     private static final int PLATFORM_Y = 200;
@@ -128,13 +128,13 @@ public final class ChameleonSmokeTest {
     /** Since when a step waits for a state of the client. */
     private static long clientWaitStartMillis;
 
-    private ChameleonSmokeTest() {
+    private SmokeTest() {
     }
 
     public static void init() {
-        if (Boolean.getBoolean("chameleon.smoketest")) {
+        if (Boolean.getBoolean("reptiles-and-dinosaurs.smoketest")) {
             LOGGER.info("[test] smoke test enabled");
-            ClientTickEvents.END_CLIENT_TICK.register(ChameleonSmokeTest::tick);
+            ClientTickEvents.END_CLIENT_TICK.register(SmokeTest::tick);
         }
     }
 
@@ -334,7 +334,7 @@ public final class ChameleonSmokeTest {
             case 12 -> {
                 give(mc, 0, new ItemStack(Items.COD));
                 give(mc, 1, new ItemStack(Items.APPLE, 2));
-                give(mc, 2, new ItemStack(ChameleonMod.CHAMELEON_SPAWN_EGG));
+                give(mc, 2, new ItemStack(ReptilesAndDinosaursMod.CHAMELEON_SPAWN_EGG));
                 select(mc, 0);
                 pause(server, 10);
                 step = 13;
@@ -564,7 +564,7 @@ public final class ChameleonSmokeTest {
             }
             case 32 -> {
                 onServer(server, s -> beforeLizards = lizardsNear(s.overworld(), LIZARD_EGG_TARGET));
-                give(mc, 2, new ItemStack(ChameleonMod.LIZARD_SPAWN_EGG));
+                give(mc, 2, new ItemStack(ReptilesAndDinosaursMod.LIZARD_SPAWN_EGG));
                 select(mc, 2);
                 pause(server, 15);
                 step = 33;
@@ -731,16 +731,16 @@ public final class ChameleonSmokeTest {
         BlockPos stone = new BlockPos(12, GROUND_Y, 12);
         check(level.getBlockState(stone.below()).is(Blocks.SMOOTH_STONE), "the platform is not where the spawn rules are checked");
         check(level.getRawBrightness(stone, 0) > 8, "it is not bright enough by day for a spawn test: " + level.getRawBrightness(stone, 0));
-        check(SpawnPlacements.isSpawnPositionOk(ChameleonMod.CHAMELEON, level, stone), "the spawn position above stone is not accepted");
-        check(SpawnPlacements.checkSpawnRules(ChameleonMod.CHAMELEON, level, EntitySpawnReason.NATURAL, stone, level.getRandom()), "the spawn rules fail above stone by day (mountains)");
-        check(SpawnPlacements.checkSpawnRules(ChameleonMod.LIZARD, level, EntitySpawnReason.NATURAL, stone, level.getRandom()), "the lizard spawn rules fail above stone by day");
+        check(SpawnPlacements.isSpawnPositionOk(ReptilesAndDinosaursMod.CHAMELEON, level, stone), "the spawn position above stone is not accepted");
+        check(SpawnPlacements.checkSpawnRules(ReptilesAndDinosaursMod.CHAMELEON, level, EntitySpawnReason.NATURAL, stone, level.getRandom()), "the spawn rules fail above stone by day (mountains)");
+        check(SpawnPlacements.checkSpawnRules(ReptilesAndDinosaursMod.LIZARD, level, EntitySpawnReason.NATURAL, stone, level.getRandom()), "the lizard spawn rules fail above stone by day");
         BlockPos sand = new BlockPos(10, PLATFORM_Y, 14);
         level.setBlock(sand, Blocks.SAND.defaultBlockState(), 3);
-        check(SpawnPlacements.isSpawnPositionOk(ChameleonMod.CHAMELEON, level, sand.above()), "the spawn position above sand is not accepted");
-        check(SpawnPlacements.checkSpawnRules(ChameleonMod.CHAMELEON, level, EntitySpawnReason.NATURAL, sand.above(), level.getRandom()), "the spawn rules fail above sand by day (deserts)");
+        check(SpawnPlacements.isSpawnPositionOk(ReptilesAndDinosaursMod.CHAMELEON, level, sand.above()), "the spawn position above sand is not accepted");
+        check(SpawnPlacements.checkSpawnRules(ReptilesAndDinosaursMod.CHAMELEON, level, EntitySpawnReason.NATURAL, sand.above(), level.getRandom()), "the spawn rules fail above sand by day (deserts)");
         BlockPos grass = new BlockPos(14, PLATFORM_Y, 14);
         level.setBlock(grass, Blocks.GRASS_BLOCK.defaultBlockState(), 3);
-        check(SpawnPlacements.checkSpawnRules(ChameleonMod.CHAMELEON, level, EntitySpawnReason.NATURAL, grass.above(), level.getRandom()), "the spawn rules fail above grass by day");
+        check(SpawnPlacements.checkSpawnRules(ReptilesAndDinosaursMod.CHAMELEON, level, EntitySpawnReason.NATURAL, grass.above(), level.getRandom()), "the spawn rules fail above grass by day");
         // a closed stone box for the darkness check, which follows a few ticks later when the light has been updated
         for (BlockPos wall : BlockPos.betweenClosed(9, GROUND_Y, 6, 15, GROUND_Y + 4, 12)) {
             boolean shell = wall.getX() == 9 || wall.getX() == 15 || wall.getZ() == 6 || wall.getZ() == 12 || wall.getY() == GROUND_Y + 4;
@@ -755,9 +755,9 @@ public final class ChameleonSmokeTest {
         BlockPos dark = new BlockPos(12, GROUND_Y, 9);
         check(level.getBlockState(dark).isAir(), "the inside of the stone box is not free");
         check(level.getRawBrightness(dark, 0) <= 8, "it is not dark inside the stone box: " + level.getRawBrightness(dark, 0));
-        check(SpawnPlacements.isSpawnPositionOk(ChameleonMod.CHAMELEON, level, dark), "the spawn position inside the box is not accepted");
-        check(!SpawnPlacements.checkSpawnRules(ChameleonMod.CHAMELEON, level, EntitySpawnReason.NATURAL, dark, level.getRandom()), "the spawn rules accept a dark place");
-        check(!SpawnPlacements.checkSpawnRules(ChameleonMod.LIZARD, level, EntitySpawnReason.NATURAL, dark, level.getRandom()), "the lizard spawn rules accept a dark place");
+        check(SpawnPlacements.isSpawnPositionOk(ReptilesAndDinosaursMod.CHAMELEON, level, dark), "the spawn position inside the box is not accepted");
+        check(!SpawnPlacements.checkSpawnRules(ReptilesAndDinosaursMod.CHAMELEON, level, EntitySpawnReason.NATURAL, dark, level.getRandom()), "the spawn rules accept a dark place");
+        check(!SpawnPlacements.checkSpawnRules(ReptilesAndDinosaursMod.LIZARD, level, EntitySpawnReason.NATURAL, dark, level.getRandom()), "the lizard spawn rules accept a dark place");
         return "spawn rules: rejected in the dark (" + level.getRawBrightness(dark, 0) + " light)";
     }
 
@@ -773,8 +773,8 @@ public final class ChameleonSmokeTest {
         List<String> missing = new ArrayList<>();
         for (Holder<Biome> holder : biomes.listElements().toList()) {
             total++;
-            boolean chameleons = hasSpawn(holder.value(), ChameleonMod.CHAMELEON);
-            boolean lizards = hasSpawn(holder.value(), ChameleonMod.LIZARD);
+            boolean chameleons = hasSpawn(holder.value(), ReptilesAndDinosaursMod.CHAMELEON);
+            boolean lizards = hasSpawn(holder.value(), ReptilesAndDinosaursMod.LIZARD);
             if (holder.is(BiomeTags.IS_OVERWORLD)) {
                 overworld++;
                 if (chameleons) {
@@ -883,7 +883,7 @@ public final class ChameleonSmokeTest {
     }
 
     private static Chameleon spawn(ServerLevel level, double x, double y, double z, float yaw, boolean noAi) {
-        Chameleon chameleon = ChameleonMod.CHAMELEON.create(level, EntitySpawnReason.COMMAND);
+        Chameleon chameleon = ReptilesAndDinosaursMod.CHAMELEON.create(level, EntitySpawnReason.COMMAND);
         check(chameleon != null, "the entity type could not create a chameleon");
         chameleon.snapTo(x, y, z, yaw, 0.0F);
         chameleon.setYBodyRot(yaw);
@@ -894,7 +894,7 @@ public final class ChameleonSmokeTest {
     }
 
     private static Lizard spawnLizard(ServerLevel level, double x, double y, double z, float yaw, boolean noAi) {
-        Lizard lizard = ChameleonMod.LIZARD.create(level, EntitySpawnReason.COMMAND);
+        Lizard lizard = ReptilesAndDinosaursMod.LIZARD.create(level, EntitySpawnReason.COMMAND);
         check(lizard != null, "the entity type could not create a lizard");
         lizard.snapTo(x, y, z, yaw, 0.0F);
         lizard.setYBodyRot(yaw);

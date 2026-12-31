@@ -1,7 +1,7 @@
-package dev.korus.chameleon;
+package dev.korus.reptilesanddinosaurs;
 
-import dev.korus.chameleon.entity.Chameleon;
-import dev.korus.chameleon.entity.Lizard;
+import dev.korus.reptilesanddinosaurs.entity.Chameleon;
+import dev.korus.reptilesanddinosaurs.entity.Lizard;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
 import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
@@ -23,9 +23,16 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public final class ChameleonMod implements ModInitializer {
-    public static final String MOD_ID = "chameleon";
+public final class ReptilesAndDinosaursMod implements ModInitializer {
+    public static final String MOD_ID = "reptiles-and-dinosaurs";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+    /**
+     * The mod used to be called "chameleon", and the chameleon and the lizard still have the ids of that time. Ids are
+     * what a world saves, so they must never change: otherwise the animals of existing worlds would not be found any
+     * more. Their item models and textures stay in the folder of this namespace for the same reason.
+     */
+    private static final String LEGACY_NAMESPACE = "chameleon";
 
     /**
      * How often a spawn attempt of the creature category picks the animal compared with the other animals of the biome
@@ -38,10 +45,10 @@ public final class ChameleonMod implements ModInitializer {
     private static final int LIZARD_SPAWN_MIN_GROUP = 1;
     private static final int LIZARD_SPAWN_MAX_GROUP = 2;
 
-    private static final ResourceKey<EntityType<?>> CHAMELEON_KEY = ResourceKey.create(Registries.ENTITY_TYPE, id("chameleon"));
-    private static final ResourceKey<EntityType<?>> LIZARD_KEY = ResourceKey.create(Registries.ENTITY_TYPE, id("lizard"));
-    private static final ResourceKey<Item> CHAMELEON_SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, id("chameleon_spawn_egg"));
-    private static final ResourceKey<Item> LIZARD_SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, id("lizard_spawn_egg"));
+    private static final ResourceKey<EntityType<?>> CHAMELEON_KEY = ResourceKey.create(Registries.ENTITY_TYPE, legacyId("chameleon"));
+    private static final ResourceKey<EntityType<?>> LIZARD_KEY = ResourceKey.create(Registries.ENTITY_TYPE, legacyId("lizard"));
+    private static final ResourceKey<Item> CHAMELEON_SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, legacyId("chameleon_spawn_egg"));
+    private static final ResourceKey<Item> LIZARD_SPAWN_EGG_KEY = ResourceKey.create(Registries.ITEM, legacyId("lizard_spawn_egg"));
     private static final ResourceKey<CreativeModeTab> SPAWN_EGGS_TAB =
             ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.withDefaultNamespace("spawn_eggs"));
 
@@ -69,6 +76,11 @@ public final class ChameleonMod implements ModInitializer {
         return Identifier.fromNamespaceAndPath(MOD_ID, path);
     }
 
+    /** An id from the time before the rename; see {@link #LEGACY_NAMESPACE}. */
+    private static Identifier legacyId(String path) {
+        return Identifier.fromNamespaceAndPath(LEGACY_NAMESPACE, path);
+    }
+
     @Override
     public void onInitialize() {
         // Chameleons and lizards live in every biome of the Overworld, also in those without grass such as deserts.
@@ -82,6 +94,6 @@ public final class ChameleonMod implements ModInitializer {
             output.accept(new ItemStack(LIZARD_SPAWN_EGG));
         });
 
-        LOGGER.info("Chameleon initialised");
+        LOGGER.info("Reptiles and Dinosaurs initialised");
     }
 }

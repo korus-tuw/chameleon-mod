@@ -10,7 +10,10 @@ import numpy as np
 from pngutil import read_png, write_png
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEXTURES = os.path.join(HERE, "..", "src", "main", "resources", "assets", "chameleon", "textures")
+ASSETS = os.path.join(HERE, "..", "src", "main", "resources", "assets")
+TEXTURES = os.path.join(ASSETS, "reptiles-and-dinosaurs", "textures")
+# the two eggs of the time before the rename live in the old namespace
+LEGACY_EGGS = os.path.join(ASSETS, "chameleon", "textures", "item")
 COLOURS = ("green", "sand", "blue", "orange", "gray", "red")
 
 
@@ -21,6 +24,11 @@ def on_white(image):
 
 def load(*path):
     with open(os.path.join(TEXTURES, *path), "rb") as file:
+        return on_white(read_png(file.read()))
+
+
+def load_egg(name):
+    with open(os.path.join(LEGACY_EGGS, name), "rb") as file:
         return on_white(read_png(file.read()))
 
 
@@ -41,11 +49,11 @@ def side_by_side(images):
 def main():
     os.makedirs(os.path.join(HERE, "preview"), exist_ok=True)
     preview = os.path.join(HERE, "preview")
-    write_png(os.path.join(preview, "chameleon.png"), side_by_side([enlarge(load("entity", "chameleon.png"), 6), enlarge(load("item", "chameleon_spawn_egg.png"), 48)]))
+    write_png(os.path.join(preview, "chameleon.png"), side_by_side([enlarge(load("entity", "chameleon.png"), 6), enlarge(load_egg("chameleon_spawn_egg.png"), 48)]))
     write_png(os.path.join(preview, "lizards.png"), side_by_side([enlarge(load("entity", "lizard", colour + ".png"), 6) for colour in COLOURS]))
     write_png(os.path.join(preview, "eggs.png"), side_by_side([
-        enlarge(load("item", "chameleon_spawn_egg.png"), 24),
-        enlarge(load("item", "lizard_spawn_egg.png"), 24),
+        enlarge(load_egg("chameleon_spawn_egg.png"), 24),
+        enlarge(load_egg("lizard_spawn_egg.png"), 24),
     ]))
     print("written", preview)
 

@@ -1,26 +1,26 @@
 {
   "schemaVersion": 1,
-  "id": "chameleon",
+  "id": "reptiles-and-dinosaurs",
   "version": "${version}",
-  "name": "Chameleon",
-  "description": "Adds chameleons that spawn in every biome, breed like cats when fed apples, shoot their tongue and turn transparent near players, and lizards that come in six colours and climb walls.",
+  "name": "Reptiles & Dinosaurs",
+  "description": "Adds chameleons that turn transparent and shoot their tongue, lizards that climb walls in six colours, and three big herbivorous dinosaurs: a triceratops that charges, a brachiosaurus that eats the leaves of treetops and a parasaurolophus whose call drives monsters away.",
   "authors": [
     "Korus"
   ],
   "license": "MIT",
-  "icon": "assets/chameleon/icon.png",
+  "icon": "assets/reptiles-and-dinosaurs/icon.png",
   "contact": {
-    "homepage": "https://github.com/korus-tuw/chameleon-mod",
-    "sources": "https://github.com/korus-tuw/chameleon-mod",
-    "issues": "https://github.com/korus-tuw/chameleon-mod/issues"
+    "homepage": "https://github.com/korus-tuw/reptiles-and-dinosaurs",
+    "sources": "https://github.com/korus-tuw/reptiles-and-dinosaurs",
+    "issues": "https://github.com/korus-tuw/reptiles-and-dinosaurs/issues"
   },
   "environment": "*",
   "entrypoints": {
     "main": [
-      "dev.korus.chameleon.ChameleonMod"
+      "dev.korus.reptilesanddinosaurs.ReptilesAndDinosaursMod"
     ],
     "client": [
-      "dev.korus.chameleon.client.ChameleonClient"
+      "dev.korus.reptilesanddinosaurs.client.ReptilesAndDinosaursClient"
     ]
   },
   "depends": {
@@ -28,5 +28,8 @@
     "minecraft": "~26.1.2",
     "java": ">=25",
     "fabric-api": ">=0.150.0"
+  },
+  "breaks": {
+    "chameleon": "*"
   }
 }

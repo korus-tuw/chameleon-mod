@@ -1,4 +1,4 @@
-package dev.korus.chameleon.client.model;
+package dev.korus.reptilesanddinosaurs.client.model;
 
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelPart;
