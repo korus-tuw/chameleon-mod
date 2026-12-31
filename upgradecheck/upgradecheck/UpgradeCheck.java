@@ -249,13 +249,20 @@ public final class UpgradeCheck {
         ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
         check(BuiltInRegistries.ITEM.getKey(player.getInventory().getItem(0).getItem()).equals(CHAMELEON_EGG)
                 && BuiltInRegistries.ITEM.getKey(player.getInventory().getItem(1).getItem()).equals(LIZARD_EGG), "the eggs in the hotbar are gone");
-        // an egg that was stored by the old version still summons its animal
+        // an egg that was stored by the old version still summons its animal: the chameleon with an id that is new
+        // (the three summoned chameleons walk around and may stand at the spot of the egg by chance)
         ItemStack egg = chest.getItem(0).copyWithCount(1);
         BlockHitResult hit = new BlockHitResult(EGG_SPOT, Direction.UP, BlockPos.containing(EGG_SPOT).below(), false);
+        Set<Integer> before = new TreeSet<>();
+        for (Entity entity : level.getAllEntities()) {
+            if (EntityType.getKey(entity.getType()).equals(CHAMELEON)) {
+                before.add(entity.getId());
+            }
+        }
         InteractionResult used = egg.useOn(new UseOnContext(level, player, InteractionHand.MAIN_HAND, egg, hit));
         int summoned = 0;
-        for (Entity entity : animals(level, CHAMELEON)) {
-            if (entity.position().distanceToSqr(EGG_SPOT) < 9.0) {
+        for (Entity entity : level.getAllEntities()) {
+            if (EntityType.getKey(entity.getType()).equals(CHAMELEON) && !before.contains(entity.getId())) {
                 summoned++;
             }
         }
