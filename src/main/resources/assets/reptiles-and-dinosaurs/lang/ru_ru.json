@@ -2,5 +2,11 @@
   "entity.chameleon.chameleon": "Хамелеон",
   "entity.chameleon.lizard": "Ящерица",
   "item.chameleon.chameleon_spawn_egg": "Яйцо призывания хамелеона",
-  "item.chameleon.lizard_spawn_egg": "Яйцо призывания ящерицы"
+  "item.chameleon.lizard_spawn_egg": "Яйцо призывания ящерицы",
+  "entity.reptiles-and-dinosaurs.triceratops": "Трицератопс",
+  "entity.reptiles-and-dinosaurs.brachiosaurus": "Брахиозавр",
+  "entity.reptiles-and-dinosaurs.parasaurolophus": "Паразауролоф",
+  "item.reptiles-and-dinosaurs.triceratops_spawn_egg": "Яйцо призывания трицератопса",
+  "item.reptiles-and-dinosaurs.brachiosaurus_spawn_egg": "Яйцо призывания брахиозавра",
+  "item.reptiles-and-dinosaurs.parasaurolophus_spawn_egg": "Яйцо призывания паразауролофа"
 }

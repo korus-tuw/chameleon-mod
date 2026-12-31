@@ -2,5 +2,11 @@
   "entity.chameleon.chameleon": "Chameleon",
   "entity.chameleon.lizard": "Lizard",
   "item.chameleon.chameleon_spawn_egg": "Chameleon Spawn Egg",
-  "item.chameleon.lizard_spawn_egg": "Lizard Spawn Egg"
+  "item.chameleon.lizard_spawn_egg": "Lizard Spawn Egg",
+  "entity.reptiles-and-dinosaurs.triceratops": "Triceratops",
+  "entity.reptiles-and-dinosaurs.brachiosaurus": "Brachiosaurus",
+  "entity.reptiles-and-dinosaurs.parasaurolophus": "Parasaurolophus",
+  "item.reptiles-and-dinosaurs.triceratops_spawn_egg": "Triceratops Spawn Egg",
+  "item.reptiles-and-dinosaurs.brachiosaurus_spawn_egg": "Brachiosaurus Spawn Egg",
+  "item.reptiles-and-dinosaurs.parasaurolophus_spawn_egg": "Parasaurolophus Spawn Egg"
 }

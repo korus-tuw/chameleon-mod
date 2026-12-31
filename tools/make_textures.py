@@ -15,14 +15,13 @@ import os
 import numpy as np
 
 from pngutil import write_png
+from dinosaur_skins import brachiosaurus_skin, parasaurolophus_skin, triceratops_skin
+from skinutil import Box, noise, paint, pixel, shifted, speckle
 
 SIZE = 64
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main", "resources", "assets")
 TEXTURES = os.path.join(ASSETS, "reptiles-and-dinosaurs", "textures")
 LEGACY_ITEM_TEXTURES = os.path.join(ASSETS, "chameleon", "textures", "item")
-
-# every texture starts from the same random numbers, so that running this again gives the same files
-rng = np.random.default_rng(20261228)
 
 SKIN = (0x5E, 0xA8, 0x4A)
 SKIN_LIGHT = (0x86, 0xC4, 0x6A)
@@ -49,52 +48,7 @@ LIZARD_VARIANTS = {
     "red": dict(base=(0xD2, 0x42, 0x32), light=(0xF2, 0x82, 0x62), dark=(0x90, 0x20, 0x18), belly=(0xF6, 0xDA, 0xB2), mark=(0x50, 0x10, 0x0C), iris=(0xFA, 0xE2, 0x62)),
 }
 
-
-def noise(shape, amount):
-    """Brightness variation per pixel; the same for the three channels, so that the hue stays."""
-    return rng.integers(-amount, amount + 1, size=shape + (1,))
-
-
-def paint(image, rect, color, amount=7):
-    x0, y0, x1, y1 = rect
-    height, width = y1 - y0, x1 - x0
-    image[y0:y1, x0:x1, :3] = np.array(color, dtype=np.int32) + noise((height, width), amount)
-    image[y0:y1, x0:x1, 3] = 255
-
-
-def pixel(image, x, y, color):
-    image[y, x, :3] = color
-    image[y, x, 3] = 255
-
-
-def speckle(image, rect, color, chance):
-    """Scattered darker pixels that make the skin look like scales."""
-    x0, y0, x1, y1 = rect
-    region = image[y0:y1, x0:x1]
-    mask = rng.random((y1 - y0, x1 - x0)) < chance
-    region[mask, :3] = color
-
-
-class Box:
-    """The usual layout of a box in entity textures: a top row with the bottom and top faces, below them the four sides.
-
-    For the west face the back of the box is on the left, for the east face on the right; the front is always at the
-    top of the bottom and top faces.
-    """
-
-    def __init__(self, u, v, width, height, depth):
-        self.bottom = (u + depth, v, u + depth + width, v + depth)
-        self.top = (u + depth + width, v, u + depth + 2 * width, v + depth)
-        self.west = (u, v + depth, u + depth, v + depth + height)
-        self.north = (u + depth, v + depth, u + depth + width, v + depth + height)
-        self.east = (u + depth + width, v + depth, u + 2 * depth + width, v + depth + height)
-        self.south = (u + 2 * depth + width, v + depth, u + 2 * depth + 2 * width, v + depth + height)
-        self.all = (u, v, u + 2 * depth + 2 * width, v + depth + height)
-
-
-def shifted(rect, dx=0, dy=0):
-    x0, y0, x1, y1 = rect
-    return x0 + dx, y0 + dy, x1 + dx, y1 + dy
+# the helpers noise, paint, pixel, speckle and Box come from skinutil.py
 
 
 def chameleon_skin():
@@ -311,6 +265,8 @@ def spawn_egg(light, base, mid, dark_spot, light_spot):
 
 def main():
     os.makedirs(os.path.join(TEXTURES, "entity", "lizard"), exist_ok=True)
+    os.makedirs(os.path.join(TEXTURES, "entity", "dinosaur"), exist_ok=True)
+    os.makedirs(os.path.join(TEXTURES, "item"), exist_ok=True)
     os.makedirs(os.path.join(LEGACY_ITEM_TEXTURES), exist_ok=True)
     write_png(os.path.join(TEXTURES, "entity", "chameleon.png"), chameleon_skin() / 255.0)
     for name, palette in LIZARD_VARIANTS.items():
@@ -320,6 +276,15 @@ def main():
               spawn_egg(SKIN_LIGHT, SKIN, SKIN_MID, SKIN_DARK, SPOT) / 255.0)
     write_png(os.path.join(LEGACY_ITEM_TEXTURES, "lizard_spawn_egg.png"),
               spawn_egg((0xF4, 0xE4, 0xB0), (0xE6, 0xC8, 0x84), (0xD0, 0xA8, 0x60), (0x7A, 0x4A, 0x22), (0x30, 0x6A, 0x8A)) / 255.0)
+    # the dinosaurs: the skin and an egg in the colours of the skin
+    for name, skin in (("triceratops", triceratops_skin), ("brachiosaurus", brachiosaurus_skin), ("parasaurolophus", parasaurolophus_skin)):
+        write_png(os.path.join(TEXTURES, "entity", "dinosaur", name + ".png"), skin() / 255.0)
+    write_png(os.path.join(TEXTURES, "item", "triceratops_spawn_egg.png"),
+              spawn_egg((0xE0, 0xD0, 0xB0), (0xA8, 0x8A, 0x68), (0x8A, 0x6A, 0x4C), (0x5A, 0x44, 0x30), (0xEC, 0xE4, 0xD4)) / 255.0)
+    write_png(os.path.join(TEXTURES, "item", "brachiosaurus_spawn_egg.png"),
+              spawn_egg((0xC8, 0xD8, 0xA8), (0x94, 0xAA, 0x7C), (0x7A, 0x8E, 0x60), (0x4A, 0x60, 0x40), (0xE6, 0xEC, 0xD0)) / 255.0)
+    write_png(os.path.join(TEXTURES, "item", "parasaurolophus_spawn_egg.png"),
+              spawn_egg((0xB0, 0xD8, 0xC8), (0x6E, 0xA8, 0x94), (0x58, 0x8E, 0x7A), (0xE0, 0x74, 0x3C), (0xF0, 0xF4, 0xE4)) / 255.0)
     print("written", os.path.normpath(ASSETS))
 
 

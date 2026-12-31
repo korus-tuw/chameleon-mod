@@ -1,5 +1,5 @@
-"""Generates the icon of the mod, src/main/resources/assets/reptiles-and-dinosaurs/icon.png: a chameleon in profile drawn as
-32 x 32 pixel art and enlarged four times, in the colours of the skin (make_textures.py).
+"""Generates the icon of the mod, src/main/resources/assets/reptiles-and-dinosaurs/icon.png: a brachiosaurus in profile
+drawn as 32 x 32 pixel art and enlarged four times, on a round sandy background.
 
 Usage: python tools/make_icon.py
 Only numpy is needed.
@@ -13,17 +13,15 @@ from pngutil import write_png
 N = 32
 ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main", "resources", "assets", "reptiles-and-dinosaurs", "icon.png")
 
-SKIN = (0x5E, 0xA8, 0x4A)
-SKIN_LIGHT = (0x86, 0xC4, 0x6A)
-SKIN_MID = (0x50, 0x96, 0x40)
-BELLY = (0xD8, 0xEA, 0xA8)
-CREST = (0x2E, 0x62, 0x26)
-SPOT = (0xEC, 0xCC, 0x50)
-IRIS = (0xF0, 0x98, 0x2C)
-IRIS_LIGHT = (0xF8, 0xC4, 0x64)
-PUPIL = (0x20, 0x1E, 0x1C)
-MOUTH = (0x26, 0x46, 0x20)
-OUTLINE = (0x1C, 0x2A, 0x18)
+SKIN = (0x7A, 0xB0, 0x5E)
+SKIN_LIGHT = (0x9E, 0xC8, 0x7C)
+SKIN_DARK = (0x52, 0x84, 0x42)
+BELLY = (0xDC, 0xE2, 0xB0)
+SPOT = (0x44, 0x70, 0x36)
+SAND = (0xEE, 0xE2, 0xB4)
+SAND_DARK = (0xDC, 0xC8, 0x8E)
+OUTLINE = (0x24, 0x32, 0x1E)
+PUPIL = (0x14, 0x12, 0x0C)
 
 # pixel centres
 yy, xx = np.mgrid[0:N, 0:N].astype(float) + 0.5
@@ -41,7 +39,8 @@ def ellipse(cx, cy, rx, ry):
 
 
 def rectangle(x0, y0, x1, y1):
-    return (xx >= x0 + 0.5) & (xx < x1 + 0.5) & (yy >= y0 + 0.5) & (yy < y1 + 0.5)
+    """Pixels from (x0, y0) to (x1, y1), corners included."""
+    return (xx >= x0 + 0.5) & (xx < x1 + 1.5) & (yy >= y0 + 0.5) & (yy < y1 + 1.5)
 
 
 def triangle(a, b, c):
@@ -54,52 +53,42 @@ def triangle(a, b, c):
     return ((first >= 0) & (second >= 0) & (third >= 0)) | ((first <= 0) & (second <= 0) & (third <= 0))
 
 
-# body with a light belly, the head faces left
-body = ellipse(16, 14, 8, 5.5)
-paint(body, SKIN)
-paint(ellipse(16, 15.5, 6.5, 3.6) & (yy > 15.5), BELLY)
-for x, y in ((12, 11), (17, 10), (21, 12), (14, 13), (19, 13)):
-    paint(rectangle(x, y, x, y), SPOT)
+def quad(a, b, c, d):
+    """Inside of the quadrilateral abcd."""
+    return triangle(a, b, c) | triangle(a, c, d)
 
-# spikes on the back
-for x in (12, 15, 18, 21, 23):
-    top = 14 - 5.5 * np.sqrt(1 - ((x + 0.5 - 16) / 8) ** 2)
-    paint(rectangle(x, int(top) - 1, x, int(top)), CREST)
 
-# legs with feet that grip like pliers
-for x in (12, 20):
-    paint(rectangle(x, 19, x + 1, 23), SKIN_MID)
-    paint(rectangle(x - 2, 24, x + 3, 25), SKIN_MID)
-    paint(rectangle(x, 25, x + 1, 25), (0, 0, 0))
-    image[25, x:x + 2, 3] = 0
+# a round badge of sand with a darker rim
+paint(ellipse(16, 16, 15.5, 15.5), SAND)
+paint(ellipse(16, 16, 15.5, 15.5) & ~ellipse(16, 16, 14.2, 14.2), SAND_DARK)
 
-# tail: a spiral behind the body
-steps = 900
-for index in range(steps):
-    u = index / steps * 2.3 * 2 * np.pi
-    radius = 4.6 - 3.2 * u / (2.3 * 2 * np.pi)
-    angle = np.radians(252) + u
-    px, py = 25.5 + radius * np.cos(angle), 19.5 + radius * np.sin(angle)
-    paint(((xx - px) ** 2 + (yy - py) ** 2 <= 0.75) & ~body, SKIN_MID)
+# the dinosaur faces left: body, four legs, a long neck with a small head, a long tail
+body = ellipse(18, 21, 7.5, 4.2)
+neck = quad((11.5, 22.5), (15.5, 20.5), (10.5, 4.5), (7.5, 5.5))
+head = ellipse(8.5, 5.5, 3.0, 1.9)
+tail = triangle((23, 18.5), (24, 22.5), (30.5, 23.5))
+legs = rectangle(12, 23, 13, 27) | rectangle(16, 23, 17, 27) | rectangle(20, 23, 21, 27) | rectangle(23, 23, 24, 27)
+dinosaur = body | neck | head | tail | legs
+paint(dinosaur, SKIN)
+# the belly is light, the back darker with a few spots
+paint(dinosaur & (yy > 22) & (xx > 12), BELLY)
+paint(body & (yy < 19), SKIN_DARK)
+paint(neck & (xx > 11.5) & (yy < 18), SKIN_DARK)
+for x, y in ((15, 20), (19, 19), (22, 20), (10, 13), (9, 9)):
+    paint(rectangle(x, y, x + 1, y) & dinosaur, SPOT)
+# feet and the eye
+paint(rectangle(12, 26, 13, 27) | rectangle(16, 26, 17, 27) | rectangle(20, 26, 21, 27) | rectangle(23, 26, 24, 27), SKIN_DARK)
+paint(rectangle(7, 5, 7, 5), PUPIL)
+paint(rectangle(8, 4, 8, 4), SKIN_LIGHT)
+paint(rectangle(6, 7, 8, 7), SKIN_DARK)
 
-# head with a casque, a big eye and a mouth line
-head = ellipse(8.5, 10.5, 5, 4.2)
-paint(head & ~body, SKIN)
-paint(head & (yy < 9.5) & ~body, SKIN_LIGHT)
-paint(triangle((7, 8), (9.5, 2.5), (12.5, 9)), CREST)
-paint(ellipse(8.5, 10.3, 2.6, 2.6), IRIS)
-paint(ellipse(7.3, 10.5, 1.0, 1.1), PUPIL)
-paint(rectangle(9, 8, 9, 8), IRIS_LIGHT)
-paint(rectangle(3, 12, 7, 12), MOUTH)
-
-# outline around everything
-solid = image[:, :, 3] > 0
-around = np.zeros_like(solid)
-around[1:, :] |= solid[:-1, :]
-around[:-1, :] |= solid[1:, :]
-around[:, 1:] |= solid[:, :-1]
-around[:, :-1] |= solid[:, 1:]
-paint(around & ~solid, OUTLINE)
+# outline around the dinosaur
+around = np.zeros_like(dinosaur)
+around[1:, :] |= dinosaur[:-1, :]
+around[:-1, :] |= dinosaur[1:, :]
+around[:, 1:] |= dinosaur[:, :-1]
+around[:, :-1] |= dinosaur[:, 1:]
+paint(around & ~dinosaur, OUTLINE)
 
 
 def main():

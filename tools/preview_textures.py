@@ -54,6 +54,13 @@ def main():
     write_png(os.path.join(preview, "eggs.png"), side_by_side([
         enlarge(load_egg("chameleon_spawn_egg.png"), 24),
         enlarge(load_egg("lizard_spawn_egg.png"), 24),
+        enlarge(load("item", "triceratops_spawn_egg.png"), 24),
+        enlarge(load("item", "brachiosaurus_spawn_egg.png"), 24),
+        enlarge(load("item", "parasaurolophus_spawn_egg.png"), 24),
+    ]))
+    # the skins of the dinosaurs are 256 x 256: the used regions lie in the upper left quarter, which is enough to see
+    write_png(os.path.join(preview, "dinosaurs.png"), side_by_side([
+        load("entity", "dinosaur", name + ".png")[:128, :192] for name in ("triceratops", "brachiosaurus", "parasaurolophus")
     ]))
     print("written", preview)
 
